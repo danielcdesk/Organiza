@@ -45,6 +45,6 @@
 | Assinaturas editáveis e pausáveis | Sim | Sim | Sim | Sim | 2026-09-16 |
 | Categorias de metas e orçamento criadas pelo usuário | Sim | Sim | Não | Sim | 2026-09-16 |
 | Pizza interativa de despesas por categoria | Sim | Sim | Sim | Sim | 2026-09-16 |
-| Pagamento e histórico de faturas | Não | Não | Não | Não | — |
+| Pagamento e histórico de faturas | Sim | Sim | Sim | Sim | 2026-12-04 |
 | Backup JSON | Serviço inicial | Não executado | Não | Não | 2026-09-10 |
 | Build Windows | Sim | — | Sim | Sim | 2026-09-14 |

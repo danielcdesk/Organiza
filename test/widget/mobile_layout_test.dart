@@ -114,7 +114,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(settings);
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView).first, const Offset(0, -500));
+    await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('quick-3-8')), 200,
+        scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('quick-3-8')));
     await tester.pumpAndSettle();

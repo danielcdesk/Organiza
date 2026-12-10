@@ -204,13 +204,72 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('Entradas confirmadas'), findsOneWidget);
-    expect(find.text('Saídas confirmadas'), findsOneWidget);
-    expect(find.text('Resultado do período'), findsOneWidget);
+    expect(find.byKey(const Key('finance-hero')), findsOneWidget);
+    expect(find.textContaining('Resultado de '), findsOneWidget);
+    expect(find.text('+R\$ 375,00'), findsOneWidget);
+    expect(find.text('Entradas'), findsOneWidget);
+    expect(find.text('Saídas'), findsOneWidget);
+    expect(find.text('Nova receita'), findsOneWidget);
+    expect(find.text('Transferir'), findsOneWidget);
     expect(find.byIcon(Icons.calendar_month_outlined), findsOneWidget);
     expect(find.text('2 resultados'), findsOneWidget);
+    expect(find.textContaining('Hoje · '), findsOneWidget);
+    expect(find.text('no dia +R\$ 375,00'), findsOneWidget);
     expect(find.text('Salário'), findsOneWidget);
     expect(find.text('Mercado'), findsOneWidget);
+    expect(find.text('Limpar filtros'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('finance search opens from the filter row and closes clean',
+      (tester) async {
+    tester.view.physicalSize = const Size(1180, 820);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final store = OrganizaStore.inMemory();
+    addTearDown(store.dispose);
+    store.addAccount('Conta principal', 100000);
+    for (final description in ['Mercado', 'Farmácia']) {
+      store.addTransaction(
+        accountId: store.accounts.single.id,
+        type: TransactionType.expense,
+        amountInCents: 1000,
+        description: description,
+      );
+    }
+    var incomeCalls = 0;
+    await tester.pumpWidget(MaterialApp(
+      theme: OrganizaTheme.dark(),
+      home: Scaffold(
+        body: TransactionsPage(
+          store: store,
+          hideValues: false,
+          onAdd: () {},
+          onNewIncome: () => incomeCalls++,
+          onDelete: (_) {},
+          onSettledChanged: (_, __) {},
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('finance-search')), findsNothing);
+    await tester.tap(find.byKey(const Key('finance-search-open')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('finance-search')), 'farm');
+    await tester.pumpAndSettle();
+    expect(find.text('Mercado'), findsNothing);
+    expect(find.text('Farmácia'), findsOneWidget);
+    expect(find.text('Limpar filtros'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Fechar busca'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('finance-search')), findsNothing);
+    expect(find.text('Mercado'), findsOneWidget);
+
+    await tester.tap(find.text('Nova receita'));
+    expect(incomeCalls, 1);
     expect(tester.takeException(), isNull);
   });
 

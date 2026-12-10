@@ -559,4 +559,147 @@ void main() {
                 item.amountInCents == 12000 && item.category == 'Educação'),
         isTrue);
   });
+
+  group('pagamento de fatura', () {
+    OrganizaStore storeWithInvoice() {
+      final store =
+          OrganizaStore.inMemory(clock: Clock.fixed(DateTime(2026, 9, 2, 10)));
+      store.addAccount('Principal', 500000);
+      store.addCreditCard(
+          name: 'Roxinho',
+          brand: CardBrand.mastercard,
+          lastFour: '8421',
+          limitInCents: 100000,
+          closingDay: 10,
+          dueDay: 17,
+          colorValue: 0xFF245943);
+      store.addCardPurchase(
+          cardId: store.creditCards.single.id,
+          description: 'Notebook',
+          amountInCents: 30000,
+          installments: 3);
+      return store;
+    }
+
+    test('pagar cria despesa, marca parcelas e registra histórico', () {
+      final store = storeWithInvoice();
+      addTearDown(store.dispose);
+      final card = store.creditCards.single;
+      final account = store.accounts.single;
+
+      store.payCardInvoice(
+        cardId: card.id,
+        cycleClosingOn: DateTime(2026, 9, 10),
+        accountId: account.id,
+        paidOn: DateTime(2026, 9, 15),
+      );
+
+      final expense = store.transactions.single;
+      expect(expense.type, TransactionType.expense);
+      expect(expense.amountInCents, 10000);
+      expect(expense.category, 'Cartão de crédito');
+      expect(expense.description, 'Fatura Roxinho •••• 8421');
+      expect(expense.occurredOn, DateTime(2026, 9, 15));
+      expect(store.cardPurchases.single.paidInstallments, {1});
+      final payment = store.cardInvoicePayments.single;
+      expect(payment.amountInCents, 10000);
+      expect(payment.transactionId, expense.id);
+      expect(
+        () => store.payCardInvoice(
+            cardId: card.id,
+            cycleClosingOn: DateTime(2026, 9, 10),
+            accountId: account.id),
+        throwsArgumentError,
+      );
+    });
+
+    test('desfazer devolve saldo e preserva parcelas marcadas antes', () {
+      final store = storeWithInvoice();
+      addTearDown(store.dispose);
+      final purchase = store.cardPurchases.single;
+      store.setCardPurchaseInstallmentsPaid(purchase.id, {3});
+      store.payCardInvoice(
+        cardId: purchase.cardId,
+        cycleClosingOn: DateTime(2026, 9, 10),
+        accountId: store.accounts.single.id,
+      );
+      expect(store.cardPurchases.single.paidInstallments, {1, 3});
+
+      store.undoCardInvoicePayment(store.cardInvoicePayments.single.id);
+
+      expect(store.cardInvoicePayments, isEmpty);
+      expect(store.transactions, isEmpty);
+      expect(store.cardPurchases.single.paidInstallments, {3});
+    });
+
+    test('excluir a despesa da fatura em Finanças desfaz o pagamento', () {
+      final store = storeWithInvoice();
+      addTearDown(store.dispose);
+      store.payCardInvoice(
+        cardId: store.creditCards.single.id,
+        cycleClosingOn: DateTime(2026, 9, 10),
+        accountId: store.accounts.single.id,
+      );
+      store.deleteTransaction(store.transactions.single.id);
+      expect(store.cardInvoicePayments, isEmpty);
+      expect(store.cardPurchases.single.paidInstallments, isEmpty);
+    });
+
+    test('ciclo sem parcelas pendentes não pode ser pago', () {
+      final store = storeWithInvoice();
+      addTearDown(store.dispose);
+      expect(
+        () => store.payCardInvoice(
+            cardId: store.creditCards.single.id,
+            cycleClosingOn: DateTime(2027, 6, 10),
+            accountId: store.accounts.single.id),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  test('comprar desejo marca o item e registra a despesa paga em Compras', () {
+    final store = OrganizaStore.inMemory(
+      clock: Clock.fixed(DateTime(2026, 9, 10, 12)),
+    );
+    addTearDown(store.dispose);
+    store.addAccount('Principal', 100000);
+    store.addShoppingItem(
+        name: 'Fones', quantity: 1, estimatedUnitPriceInCents: 25000);
+    final item = store.shoppingItems.single;
+
+    store.purchaseShoppingItem(
+      id: item.id,
+      accountId: store.accounts.single.id,
+      amountInCents: 23990,
+    );
+
+    expect(store.shoppingItems.single.isPurchased, isTrue);
+    final expense = store.transactions.single;
+    expect(expense.type, TransactionType.expense);
+    expect(expense.amountInCents, 23990);
+    expect(expense.category, 'Compras');
+    expect(expense.description, 'Fones');
+    expect(expense.isSettled, isTrue);
+  });
+
+  test('compra com conta inválida não marca nem lança nada', () {
+    final store = OrganizaStore.inMemory();
+    addTearDown(store.dispose);
+    store.addAccount('Principal', 0);
+    store.addShoppingItem(name: 'Livro', quantity: 1);
+    final id = store.shoppingItems.single.id;
+    expect(
+      () => store.purchaseShoppingItem(
+          id: id, accountId: 'nao-existe', amountInCents: 1000),
+      throwsArgumentError,
+    );
+    expect(
+      () => store.purchaseShoppingItem(
+          id: id, accountId: store.accounts.single.id, amountInCents: 0),
+      throwsArgumentError,
+    );
+    expect(store.shoppingItems.single.isPurchased, isFalse);
+    expect(store.transactions, isEmpty);
+  });
 }

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:organiza/application/organiza_store.dart';
 import 'package:organiza/domain/models.dart';
 import 'package:organiza/presentation/dashboard_page.dart';
+import 'package:organiza/presentation/pet_card.dart';
 import 'package:organiza/presentation/organiza_theme.dart';
 
 void main() {
@@ -19,7 +20,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('visão geral não avança além do mês atual', (tester) async {
+  testWidgets('visão geral mostra só o mês atual, sem trocar de mês',
+      (tester) async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -30,17 +32,9 @@ void main() {
     await _pumpDashboard(tester, store);
 
     expect(find.text('Setembro de 2026'), findsOneWidget);
-    expect(find.byTooltip('Mês atual'), findsOneWidget);
+    expect(find.text('Mês atual'), findsOneWidget);
+    expect(find.byTooltip('Mês anterior'), findsNothing);
     expect(find.byTooltip('Próximo mês'), findsNothing);
-    expect(find.text('Setembro de 2026'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Mês anterior'));
-    await tester.pumpAndSettle();
-    expect(find.text('Agosto de 2026'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Próximo mês'));
-    await tester.pumpAndSettle();
-    expect(find.text('Setembro de 2026'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -146,7 +140,7 @@ void main() {
     await _pumpDashboard(tester, store);
 
     expect(find.text('Disponível no mês'), findsOneWidget);
-    expect(find.byIcon(Icons.calendar_month_outlined), findsOneWidget);
+    expect(find.text('Mês atual'), findsOneWidget);
     expect(find.textContaining('1 conta atrasada'), findsOneWidget);
     for (final label in [
       'Próxima fatura',
@@ -165,8 +159,7 @@ void main() {
     expect(find.text(r'Restam R$ 930,00'), findsOneWidget);
 
     for (final label in [
-      'Últimas despesas',
-      'Últimas entradas',
+      'Extrato do mês',
       'Ver relatório mensal completo',
     ]) {
       await tester.scrollUntilVisible(
@@ -221,7 +214,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('desktop usa comandos próprios e duas colunas de histórico',
+  testWidgets('desktop usa ações de banco, extrato e contas lado a lado',
       (tester) async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1;
@@ -245,7 +238,8 @@ void main() {
     );
     await _pumpDashboard(tester, store);
 
-    expect(find.byKey(const Key('desktop-new-transaction')), findsOneWidget);
+    expect(find.byKey(const ValueKey('desktop-action-Nova despesa')),
+        findsOneWidget);
     expect(find.byType(FloatingActionButton), findsNothing);
     expect(find.byKey(const Key('desktop-quick-actions')), findsOneWidget);
     expect(find.byKey(const Key('desktop-month-summary')), findsOneWidget);
@@ -275,10 +269,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('desktop-account-overview')), findsOneWidget);
     expect(find.text('Suas contas'), findsOneWidget);
-    final expensesRect = tester.getRect(find.text('Últimas despesas'));
-    final incomesRect = tester.getRect(find.text('Últimas entradas'));
-    expect((expensesRect.top - incomesRect.top).abs(), lessThan(2));
-    expect(expensesRect.left, lessThan(incomesRect.left));
+    expect(find.byKey(const Key('dashboard-statement')), findsOneWidget);
+    expect(find.text('Mercado'), findsWidgets);
+    expect(find.text('Salário'), findsWidgets);
+    final statementRect = tester.getRect(find.text('Extrato do mês'));
+    final accountsRect = tester.getRect(find.text('Suas contas'));
+    expect(statementRect.left, lessThan(accountsRect.left));
+    // O extrato continua a coluna da esquerda logo abaixo do mascote, sem
+    // esperar a coluna da direita (mais alta) terminar.
+    final petBottom = tester.getRect(find.byType(PetCard)).bottom;
+    expect(statementRect.top - petBottom, inInclusiveRange(0, 80));
     expect(tester.takeException(), isNull);
   });
 
@@ -298,7 +298,8 @@ void main() {
     store.addAccount('Conta principal', 100000);
     await _pumpDashboard(tester, store);
 
-    expect(find.byKey(const Key('desktop-new-transaction')), findsOneWidget);
+    expect(find.byKey(const ValueKey('desktop-action-Nova despesa')),
+        findsOneWidget);
     await tester.scrollUntilVisible(
       find.byKey(const Key('desktop-quick-actions')),
       320,
@@ -354,6 +355,34 @@ void main() {
     );
   });
 
+  testWidgets('card Aura usa cores frias no positivo e quentes no negativo',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final store = _store();
+    addTearDown(store.dispose);
+    store.saveHeroStylePreference('aura');
+    store.addAccount('Conta principal', 100000);
+    await _pumpDashboard(tester, store);
+    expect(find.byKey(const Key('hero-aura-cool')), findsOneWidget);
+    await expectLater(
+      find.byType(Scaffold),
+      matchesGoldenFile('goldens/dashboard_aura.png'),
+    );
+
+    store.addTransaction(
+      accountId: store.accounts.single.id,
+      type: TransactionType.expense,
+      amountInCents: 300000,
+      description: 'Aluguel',
+      occurredOn: DateTime(2026, 9, 10),
+    );
+    await _pumpDashboard(tester, store);
+    expect(find.byKey(const Key('hero-aura-warm')), findsOneWidget);
+  });
+
   testWidgets('golden expandido do dashboard', (tester) async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1;
@@ -367,6 +396,98 @@ void main() {
       find.byType(Scaffold),
       matchesGoldenFile('goldens/dashboard_expanded.png'),
     );
+  });
+
+  testWidgets('card de saldo segue o estilo escolhido', (tester) async {
+    final store = _store();
+    addTearDown(store.dispose);
+    store.addAccount('Conta principal', 100000);
+    await _pumpDashboard(tester, store);
+    expect(store.heroStylePreference, 'minimal');
+    expect(find.byKey(const Key('hero-minimal')), findsOneWidget);
+
+    store.saveHeroStylePreference('solid');
+    await _pumpDashboard(tester, store);
+    expect(find.byKey(const Key('hero-solid')), findsOneWidget);
+    expect(() => store.saveHeroStylePreference('x'), throwsArgumentError);
+  });
+
+  testWidgets('lápis no card abre a personalização e troca o estilo',
+      (tester) async {
+    final store = _store();
+    addTearDown(store.dispose);
+    store.addAccount('Conta principal', 100000);
+    await _pumpDashboard(tester, store);
+
+    await tester.tap(find.byKey(const Key('hero-customize')));
+    await tester.pumpAndSettle();
+    expect(find.text('Personalizar card'), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey('hero-style-solid')));
+    await tester.pumpAndSettle();
+    expect(store.heroStylePreference, 'solid');
+    await tester.tap(find.byKey(const Key('hero-style-done')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('hero-solid')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('carteira de cartões troca o cartão selecionado ao tocar',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final store = _store();
+    addTearDown(store.dispose);
+    store.addAccount('Conta principal', 100000);
+    for (final (name, lastFour, limit) in [
+      ('Cartão azul', '1111', 100000),
+      ('Cartão roxo', '2222', 250000),
+    ]) {
+      store.addCreditCard(
+        name: name,
+        brand: CardBrand.visa,
+        lastFour: lastFour,
+        limitInCents: limit,
+        closingDay: 5,
+        dueDay: 10,
+        colorValue: 0,
+      );
+    }
+    await _pumpDashboard(tester, store);
+
+    final wallet = find.byKey(const Key('card-wallet'));
+    await tester.scrollUntilVisible(wallet, 200);
+    await tester.pumpAndSettle();
+    expect(find.text('R\$ 1.000,00'), findsWidgets);
+    final before = tester.getTopLeft(find.byKey(const Key('wallet-card-1')));
+    // Só a faixa de cima do cartão de trás aparece; toca nela.
+    final back = tester.getRect(find.byKey(const Key('wallet-card-1')));
+    await tester.tapAt(Offset(back.center.dx, back.top + 10));
+    await tester.pumpAndSettle();
+    final after = tester.getTopLeft(find.byKey(const Key('wallet-card-1')));
+    // O cartão tocado vem para a frente, que fica mais abaixo na pilha.
+    expect(after.dy, greaterThan(before.dy));
+    expect(find.text('R\$ 2.500,00'), findsWidgets);
+    // Relógio em 29/09 e vencimento no dia 10: próximo vencimento 10/10.
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('card-due-chip')),
+        matching: find.text('Vence 10/10'),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  test('card sólido mantém texto branco legível em qualquer cor', () {
+    for (final accent in OrganizaTheme.accentColors.values) {
+      final color = solidHeroColor(accent);
+      final contrast = 1.05 / (color.computeLuminance() + .05);
+      expect(contrast, greaterThanOrEqualTo(4.5), reason: '$accent');
+    }
+    expect(solidHeroColor(const Color(0xFFFF8A00)).computeLuminance(),
+        lessThan(const Color(0xFFFF8A00).computeLuminance()));
   });
 }
 

@@ -5,8 +5,16 @@ import '../domain/cash_flow_summary.dart';
 import '../domain/credit_card_rules.dart';
 import '../domain/financial_rules.dart';
 import '../domain/models.dart';
+import 'aura_orb.dart';
+import 'bank_widgets.dart';
+import 'credit_card_visual.dart';
+import 'hero_style_picker.dart';
+import 'liquid_glass.dart';
+import 'motion.dart';
+import 'pet_card.dart';
 import 'organiza_theme.dart';
 import 'shared_widgets.dart';
+import 'spending_benchmark_card.dart';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({
@@ -47,7 +55,7 @@ class DashboardPage extends StatefulWidget {
 }
 
 class _DashboardPageState extends State<DashboardPage> {
-  late DateTime _month = _monthStart(widget.store.clock.now());
+  DateTime get _month => _monthStart(widget.store.clock.now());
   var _tipDismissed = false;
 
   @override
@@ -78,6 +86,7 @@ class _DashboardPageState extends State<DashboardPage> {
             monthTransactions,
             TransactionType.income,
           );
+          final statement = _statementItems(monthTransactions);
           final invoice = _nextInvoice(widget.store, reference);
           final subscription =
               _nextSubscription(widget.store.subscriptions, reference);
@@ -95,9 +104,13 @@ class _DashboardPageState extends State<DashboardPage> {
 
           final content = !hasData
               ? <Widget>[
-                  _HeroSurface(
+                  HeroSurface(
+                    style: widget.store.heroStylePreference,
+                    availableCents: available,
                     child: _DashboardHero(
                       available: _money(available),
+                      availableCents: available,
+                      onCustomize: _customizeHero,
                       current: _money(widget.store.balance),
                       hideValues: widget.hideValues,
                       hint: 'Adicione sua primeira conta para começar',
@@ -119,6 +132,7 @@ class _DashboardPageState extends State<DashboardPage> {
                       budget: budget,
                       expenses: expenses,
                       incomes: incomes,
+                      statement: statement,
                       overdue: overdue,
                     )
                   : _desktopContent(
@@ -130,6 +144,7 @@ class _DashboardPageState extends State<DashboardPage> {
                       budget: budget,
                       expenses: expenses,
                       incomes: incomes,
+                      statement: statement,
                       overdue: overdue,
                       monthIncome: monthIncome,
                       monthExpense: monthExpense,
@@ -150,18 +165,13 @@ class _DashboardPageState extends State<DashboardPage> {
                 _MonthToolbar(
                   month: _month,
                   compact: compact,
+                  greetingName: widget.store.profileName,
                   hideValues: widget.hideValues,
-                  onPrevious: () =>
-                      setState(() => _month = _shiftMonth(_month, -1)),
-                  onNext: _month.isBefore(_monthStart(widget.store.clock.now()))
-                      ? () => setState(() => _month = _shiftMonth(_month, 1))
-                      : null,
-                  onToggleValues: widget.onToggleValues,
-                  onNewTransaction: compact ? null : widget.onNewTransaction,
+                  onToggleValues: compact ? widget.onToggleValues : null,
                 ),
                 SizedBox(height: OrganizaDesignTokens.of(context).spaceLg),
-                ...content,
-                if (hasData) ...[
+                ...staggered(content),
+                if (hasData && compact) ...[
                   SizedBox(height: OrganizaDesignTokens.of(context).spaceXl),
                   _PaymentCalendar(store: widget.store, month: _month),
                 ],
@@ -170,6 +180,67 @@ class _DashboardPageState extends State<DashboardPage> {
           );
         },
       );
+
+  Widget _hero({required int available, required int current}) => HeroSurface(
+        style: widget.store.heroStylePreference,
+        availableCents: available,
+        child: _DashboardHero(
+          available: _money(available),
+          availableCents: available,
+          onCustomize: _customizeHero,
+          current: _money(current),
+          hideValues: widget.hideValues,
+          actions: _BankActions(actions: _quickActions()),
+        ),
+      );
+
+  Widget? _overdueNotice(List<TransactionRecord> overdue) => overdue.isEmpty
+      ? null
+      : _OverdueNotice(
+          count: overdue.length,
+          totalInCents:
+              overdue.fold(0, (total, item) => total + item.amountInCents),
+          hideValues: widget.hideValues,
+          onPressed: widget.onOpenTransactions,
+        );
+
+  Widget _essentials({
+    required _NextInvoice? invoice,
+    required _NextSubscription? subscription,
+    required _BudgetSummary? budget,
+    required bool cardStyle,
+  }) =>
+      _EssentialsSection(
+        invoice: invoice,
+        subscription: subscription,
+        budget: budget,
+        cardStyle: cardStyle,
+        hideValues: widget.hideValues,
+        onOpenCards: widget.onOpenCards,
+        onOpenSubscriptions: widget.onOpenSubscriptions ?? widget.onOpenReports,
+        onOpenBudgets: widget.onOpenBudgets ?? widget.onOpenReports,
+      );
+
+  Widget _statementSection(List<TransactionRecord> statement) =>
+      _StatementSection(
+        items: statement,
+        accounts: widget.store.accounts,
+        hideValues: widget.hideValues,
+        today: _dateOnly(widget.store.clock.now()),
+        onSeeAll: widget.onOpenTransactions,
+      );
+
+  Widget? _cardsOverview() => widget.store.creditCards.isEmpty
+      ? null
+      : _CardsOverview(
+          cards: widget.store.creditCards,
+          purchases: widget.store.cardPurchases,
+          now: widget.store.clock.now(),
+          hideValues: widget.hideValues,
+          onOpenCards: widget.onOpenCards,
+        );
+
+  Widget _petCard() => PetCard(store: widget.store);
 
   List<Widget> _mobileContent(
     BuildContext context, {
@@ -180,30 +251,17 @@ class _DashboardPageState extends State<DashboardPage> {
     required _BudgetSummary? budget,
     required List<TransactionRecord> expenses,
     required List<TransactionRecord> incomes,
+    required List<TransactionRecord> statement,
     required List<TransactionRecord> overdue,
   }) {
     final tokens = OrganizaDesignTokens.of(context);
+    final overdueNotice = _overdueNotice(overdue);
+    final cards = _cardsOverview();
     return [
-      _HeroSurface(
-        child: _DashboardHero(
-          available: _money(available),
-          current: _money(current),
-          hideValues: widget.hideValues,
-        ),
-      ),
-      SizedBox(height: tokens.spaceXl),
-      QuickActionGrid(actions: _quickActions()),
-      if (overdue.isNotEmpty) ...[
+      _hero(available: available, current: current),
+      if (overdueNotice != null) ...[
         SizedBox(height: tokens.spaceLg),
-        _OverdueNotice(
-          count: overdue.length,
-          totalInCents: overdue.fold(
-            0,
-            (total, item) => total + item.amountInCents,
-          ),
-          hideValues: widget.hideValues,
-          onPressed: widget.onOpenTransactions,
-        ),
+        overdueNotice,
       ],
       if (_showTip) ...[
         SizedBox(height: tokens.spaceLg),
@@ -213,39 +271,33 @@ class _DashboardPageState extends State<DashboardPage> {
         ),
       ],
       SizedBox(height: tokens.spaceXl),
-      _EssentialsSection(
+      _essentials(
         invoice: invoice,
         subscription: subscription,
         budget: budget,
         cardStyle: true,
-        hideValues: widget.hideValues,
-        onOpenCards: widget.onOpenCards,
-        onOpenSubscriptions: widget.onOpenSubscriptions ?? widget.onOpenReports,
-        onOpenBudgets: widget.onOpenBudgets ?? widget.onOpenReports,
       ),
       SizedBox(height: tokens.spaceXl),
-      _RecentSection(
-        title: 'Últimas despesas',
-        items: expenses,
-        accounts: widget.store.accounts,
-        hideValues: widget.hideValues,
-        emptyText: 'Nenhuma despesa registrada neste mês.',
-        onSeeAll: widget.onOpenTransactions,
-      ),
+      _petCard(),
+      if (cards != null) ...[
+        SizedBox(height: tokens.spaceXl),
+        cards,
+      ],
       SizedBox(height: tokens.spaceXl),
-      _RecentSection(
-        title: 'Últimas entradas',
-        items: incomes,
-        accounts: widget.store.accounts,
+      _statementSection(statement),
+      SizedBox(height: tokens.spaceXl),
+      SpendingBenchmarkCard(
+        transactions: widget.store.transactions,
+        month: _month,
         hideValues: widget.hideValues,
-        emptyText: 'Nenhuma entrada registrada neste mês.',
-        onSeeAll: widget.onOpenTransactions,
       ),
       SizedBox(height: tokens.spaceXl),
       _ReportLink(onPressed: widget.onOpenReports),
     ];
   }
 
+  /// Home no formato de app de banco: saldo com ações, indicadores, cartões e
+  /// próximos pagamentos; depois extrato, contas e gastos do mês.
   List<Widget> _desktopContent(
     BuildContext context, {
     required int available,
@@ -255,153 +307,97 @@ class _DashboardPageState extends State<DashboardPage> {
     required _BudgetSummary? budget,
     required List<TransactionRecord> expenses,
     required List<TransactionRecord> incomes,
+    required List<TransactionRecord> statement,
     required List<TransactionRecord> overdue,
     required int monthIncome,
     required int monthExpense,
     required int pendingExpense,
   }) {
     final tokens = OrganizaDesignTokens.of(context);
-    final hero = _HeroSurface(
-      child: _DashboardHero(
-        available: _money(available),
-        current: _money(current),
-        hideValues: widget.hideValues,
-      ),
-    );
-    final financialOverview = Column(
+    final overdueNotice = _overdueNotice(overdue);
+    final cards = _cardsOverview();
+    final left = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        hero,
+        _hero(available: available, current: current),
         SizedBox(height: tokens.spaceXl),
-        _MonthlySnapshot(
+        _MonthKpis(
+          transactions: widget.store.transactions,
+          month: _month,
           incomeInCents: monthIncome,
           expenseInCents: monthExpense,
           pendingExpenseInCents: pendingExpense,
           hideValues: widget.hideValues,
         ),
+        SizedBox(height: tokens.spaceXl),
+        _petCard(),
       ],
     );
-    final nextSteps = Column(
+    final right = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (overdue.isNotEmpty) ...[
-          _OverdueNotice(
-            count: overdue.length,
-            totalInCents: overdue.fold(
-              0,
-              (total, item) => total + item.amountInCents,
-            ),
-            hideValues: widget.hideValues,
-            onPressed: widget.onOpenTransactions,
-          ),
+        if (overdueNotice != null) ...[
+          overdueNotice,
           SizedBox(height: tokens.spaceLg),
         ],
-        _EssentialsSection(
+        if (cards != null) ...[
+          cards,
+          SizedBox(height: tokens.spaceLg),
+        ],
+        _essentials(
           invoice: invoice,
           subscription: subscription,
           budget: budget,
           cardStyle: false,
-          hideValues: widget.hideValues,
-          onOpenCards: widget.onOpenCards,
-          onOpenSubscriptions:
-              widget.onOpenSubscriptions ?? widget.onOpenReports,
-          onOpenBudgets: widget.onOpenBudgets ?? widget.onOpenReports,
         ),
         SizedBox(height: tokens.spaceLg),
         _ReportLink(onPressed: widget.onOpenReports),
       ],
     );
-    final expensesSection = _RecentSection(
-      title: 'Últimas despesas',
-      items: expenses,
-      accounts: widget.store.accounts,
-      hideValues: widget.hideValues,
-      emptyText: 'Nenhuma despesa registrada neste mês.',
-      onSeeAll: widget.onOpenTransactions,
-    );
-    final incomesSection = _RecentSection(
-      title: 'Últimas entradas',
-      items: incomes,
-      accounts: widget.store.accounts,
-      hideValues: widget.hideValues,
-      emptyText: 'Nenhuma entrada registrada neste mês.',
-      onSeeAll: widget.onOpenTransactions,
-    );
     return [
-      LayoutBuilder(
-        builder: (context, constraints) {
-          final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.5;
-          final useColumns = constraints.maxWidth >= 960 && !largeText;
-          if (!useColumns) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                hero,
-                SizedBox(height: tokens.spaceXl),
-                _MonthlySnapshot(
-                  incomeInCents: monthIncome,
-                  expenseInCents: monthExpense,
-                  pendingExpenseInCents: pendingExpense,
-                  hideValues: widget.hideValues,
-                ),
-                SizedBox(height: tokens.spaceXl),
-                nextSteps,
-              ],
-            );
-          }
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(flex: 3, child: financialOverview),
-              SizedBox(width: tokens.spaceXl),
-              Expanded(flex: 2, child: nextSteps),
-            ],
-          );
-        },
-      ),
-      SizedBox(height: tokens.spaceXl),
-      _DesktopQuickActions(actions: _quickActions()),
       if (_showTip) ...[
-        SizedBox(height: tokens.spaceXl),
         _Tip(
           onDismiss: () => setState(() => _tipDismissed = true),
           onAction: widget.onNewAccount,
         ),
+        SizedBox(height: tokens.spaceXl),
       ],
-      SizedBox(height: tokens.spaceXl),
-      _AccountsOverview(
-        accounts: widget.store.accounts,
-        transactions: widget.store.transactions,
-        hideValues: widget.hideValues,
-        onOpenAccounts: widget.onOpenAccounts ?? widget.onNewAccount,
+      _TwoColumns(
+        key: const Key('dashboard-summary-row'),
+        left: left,
+        right: right,
+        moreLeft: _statementSection(statement),
+        moreRight: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _AccountsOverview(
+              accounts: widget.store.accounts,
+              transactions: widget.store.transactions,
+              hideValues: widget.hideValues,
+              onOpenAccounts: widget.onOpenAccounts ?? widget.onNewAccount,
+            ),
+            SizedBox(height: tokens.spaceXl),
+            _PaymentCalendar(store: widget.store, month: _month),
+          ],
+        ),
       ),
       SizedBox(height: tokens.spaceXl),
-      LayoutBuilder(
-        builder: (context, constraints) {
-          final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.5;
-          final useColumns = constraints.maxWidth >= 960 && !largeText;
-          if (!useColumns) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                expensesSection,
-                SizedBox(height: tokens.spaceXl),
-                incomesSection,
-              ],
-            );
-          }
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: expensesSection),
-              SizedBox(width: tokens.spaceXl),
-              Expanded(child: incomesSection),
-            ],
-          );
-        },
+      SpendingBenchmarkCard(
+        transactions: widget.store.transactions,
+        month: _month,
+        hideValues: widget.hideValues,
       ),
     ];
   }
+
+  void _customizeHero() => showHeroStylePicker(
+        context,
+        selected: widget.store.heroStylePreference,
+        onChanged: (style) {
+          widget.store.saveHeroStylePreference(style);
+          if (mounted) setState(() {});
+        },
+      );
 
   bool get _showTip => widget.store.accounts.isEmpty && !_tipDismissed;
 
@@ -429,6 +425,12 @@ class _DashboardPageState extends State<DashboardPage> {
           label: 'Cartões',
           tone: QuickActionTone.brand,
           onPressed: widget.onOpenCards,
+        ),
+        QuickActionItem(
+          icon: Icons.receipt_long_outlined,
+          label: 'Extrato',
+          tone: QuickActionTone.neutral,
+          onPressed: widget.onOpenTransactions,
         ),
       ];
 
@@ -512,7 +514,7 @@ class _PaymentCalendarState extends State<_PaymentCalendar> {
                         Text('$day',
                             style: TextStyle(
                                 fontWeight: isSelected
-                                    ? FontWeight.w800
+                                    ? FontWeight.w600
                                     : FontWeight.w500)),
                         if (hasEvents)
                           Container(
@@ -572,453 +574,131 @@ class _PaymentCalendarState extends State<_PaymentCalendar> {
   }
 }
 
+/// Cabeçalho da Visão geral: saudação e o mês atual. Navegar entre meses é
+/// papel de Finanças e Relatórios.
 class _MonthToolbar extends StatelessWidget {
   const _MonthToolbar({
     required this.month,
     required this.compact,
     required this.hideValues,
-    required this.onPrevious,
-    required this.onNext,
     required this.onToggleValues,
-    this.onNewTransaction,
+    this.greetingName = '',
   });
 
   final DateTime month;
   final bool compact;
   final bool hideValues;
-  final VoidCallback onPrevious;
-  final VoidCallback? onNext;
+  final String greetingName;
+
+  /// Só no celular: no desktop o botão fica na barra superior.
   final VoidCallback? onToggleValues;
-  final VoidCallback? onNewTransaction;
 
   @override
   Widget build(BuildContext context) {
     final tokens = OrganizaDesignTokens.of(context);
-    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.5;
+    final theme = Theme.of(context);
     final label = '${sentenceCase(monthName(month.month))} de ${month.year}';
-    if (!compact) {
-      return Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Visão do período',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                ),
-                SizedBox(height: tokens.spaceXs),
-                Text(label, style: Theme.of(context).textTheme.headlineSmall),
-              ],
-            ),
-          ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerLow,
-              border: Border.all(color: Theme.of(context).dividerColor),
-              borderRadius: BorderRadius.circular(tokens.radiusMd),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _monthButton(
-                  tooltip: 'Mês anterior',
-                  onPressed: onPrevious,
-                  icon: Icons.chevron_left_rounded,
-                ),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: tokens.spaceSm),
-                  child: Text(
-                    sentenceCase(monthName(month.month)),
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
-                ),
-                _monthButton(
-                  tooltip: onNext == null ? 'Mês atual' : 'Próximo mês',
-                  onPressed: onNext,
-                  icon: Icons.chevron_right_rounded,
-                ),
-              ],
-            ),
-          ),
-          SizedBox(width: tokens.spaceSm),
-          _visibilityButton(outlined: true),
-          if (onNewTransaction != null) ...[
-            SizedBox(width: tokens.spaceMd),
-            FilledButton.icon(
-              key: const Key('desktop-new-transaction'),
-              onPressed: onNewTransaction,
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Nova transação'),
-            ),
-          ],
-        ],
-      );
-    }
-    if (largeText) {
-      return Wrap(
-        spacing: tokens.spaceSm,
-        runSpacing: tokens.spaceSm,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Text(label, style: Theme.of(context).textTheme.titleLarge),
-          _monthButton(
-            tooltip: 'Mês anterior',
-            onPressed: onPrevious,
-            icon: Icons.chevron_left_rounded,
-            outlined: true,
-          ),
-          _monthButton(
-            tooltip: onNext == null ? 'Mês atual' : 'Próximo mês',
-            onPressed: onNext,
-            icon: Icons.chevron_right_rounded,
-            outlined: true,
-          ),
-          _visibilityButton(outlined: true),
-        ],
-      );
-    }
-    return Row(
+    final firstName = greetingName.trim().split(RegExp(r'\s+')).first;
+    final muted = theme.textTheme.labelLarge?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+      fontWeight: FontWeight.w500,
+    );
+    final title = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _monthButton(
-          tooltip: 'Mês anterior',
-          onPressed: onPrevious,
-          icon: Icons.chevron_left_rounded,
-          outlined: true,
+        Text(
+          firstName.isEmpty ? 'Olá!' : 'Olá, $firstName',
+          style: compact
+              ? theme.textTheme.titleLarge
+              : theme.textTheme.headlineSmall,
         ),
-        SizedBox(width: tokens.spaceSm),
-        Expanded(
-          child: Semantics(
-            label: 'Mês selecionado: $label',
-            child: Container(
-              constraints: BoxConstraints(minHeight: tokens.minTapTarget),
-              padding: EdgeInsets.symmetric(horizontal: tokens.spaceMd),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainer,
-                borderRadius: BorderRadius.circular(tokens.radiusLg),
-                border: Border.all(color: Theme.of(context).dividerColor),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.calendar_month_outlined),
-                  SizedBox(width: tokens.spaceSm),
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelLarge,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+        SizedBox(height: tokens.spaceXs),
+        Wrap(
+          spacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('Mês atual', style: muted),
+            Text('·', style: muted),
+            Text(label, style: muted),
+          ],
         ),
-        SizedBox(width: tokens.spaceSm),
-        _monthButton(
-          tooltip: onNext == null ? 'Mês atual' : 'Próximo mês',
-          onPressed: onNext,
-          icon: Icons.chevron_right_rounded,
-          outlined: true,
-        ),
-        SizedBox(width: tokens.spaceXs),
-        _visibilityButton(),
       ],
     );
-  }
-
-  Widget _monthButton({
-    required String tooltip,
-    required VoidCallback? onPressed,
-    required IconData icon,
-    bool outlined = false,
-  }) =>
-      Builder(builder: (context) {
-        final tokens = OrganizaDesignTokens.of(context);
-        return Container(
-          decoration: outlined
-              ? BoxDecoration(
-                  border: Border.all(color: Theme.of(context).dividerColor),
-                  shape: BoxShape.circle,
-                )
-              : null,
-          child: IconButton(
-            tooltip: tooltip,
-            onPressed: onPressed,
-            constraints: BoxConstraints(
-              minWidth: tokens.minTapTarget,
-              minHeight: tokens.minTapTarget,
-            ),
-            icon: Icon(icon),
-          ),
-        );
-      });
-
-  Widget _visibilityButton({bool outlined = false}) =>
-      Builder(builder: (context) {
-        final tokens = OrganizaDesignTokens.of(context);
-        return Container(
-          decoration: outlined
-              ? BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerLow,
-                  border: Border.all(color: Theme.of(context).dividerColor),
-                  borderRadius: BorderRadius.circular(tokens.radiusMd),
-                )
-              : null,
-          child: IconButton(
+    final toggle = onToggleValues;
+    return Row(
+      children: [
+        Expanded(child: title),
+        if (toggle != null)
+          IconButton(
             tooltip: hideValues ? 'Mostrar valores' : 'Ocultar valores',
-            onPressed: onToggleValues,
-            constraints: BoxConstraints(
-              minWidth: tokens.minTapTarget,
-              minHeight: tokens.minTapTarget,
-            ),
+            onPressed: toggle,
             icon: Icon(
               hideValues
                   ? Icons.visibility_off_outlined
                   : Icons.visibility_outlined,
             ),
           ),
-        );
-      });
-}
-
-class _DesktopQuickActions extends StatelessWidget {
-  const _DesktopQuickActions({required this.actions});
-
-  final List<QuickActionItem> actions;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = OrganizaDesignTokens.of(context);
-    return Semantics(
-      container: true,
-      label: 'Ações rápidas',
-      child: Column(
-        key: const Key('desktop-quick-actions'),
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Ações rápidas', style: Theme.of(context).textTheme.titleMedium),
-          SizedBox(height: tokens.spaceMd),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final columns = constraints.maxWidth >= 900 ? 4 : 2;
-              final spacing = tokens.spaceMd;
-              final itemWidth =
-                  (constraints.maxWidth - spacing * (columns - 1)) / columns;
-              return Wrap(
-                spacing: spacing,
-                runSpacing: spacing,
-                children: [
-                  for (final action in actions)
-                    SizedBox(
-                      width: itemWidth,
-                      child: _DesktopQuickAction(action: action),
-                    ),
-                ],
-              );
-            },
-          ),
-        ],
-      ),
+      ],
     );
   }
 }
 
-class _DesktopQuickAction extends StatelessWidget {
-  const _DesktopQuickAction({required this.action});
-
-  final QuickActionItem action;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = OrganizaDesignTokens.of(context);
-    final color = switch (action.tone) {
-      QuickActionTone.positive => tokens.positive,
-      QuickActionTone.neutral => tokens.neutral,
-      QuickActionTone.brand => Theme.of(context).colorScheme.primary,
-    };
-    return Semantics(
-      button: true,
-      label: action.semanticLabel ?? action.label,
-      child: OutlinedButton.icon(
-        key: ValueKey('desktop-action-${action.label}'),
-        onPressed: action.onPressed,
-        style: OutlinedButton.styleFrom(
-          alignment: Alignment.centerLeft,
-          foregroundColor: color,
-          minimumSize: Size.fromHeight(
-            tokens.minTapTarget + tokens.spaceSm,
-          ),
-          padding: EdgeInsets.symmetric(
-            horizontal: tokens.spaceMd,
-            vertical: tokens.spaceSm,
-          ),
-        ),
-        icon: Icon(action.icon),
-        label: Text(
-          action.label,
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MonthlySnapshot extends StatelessWidget {
-  const _MonthlySnapshot({
-    required this.incomeInCents,
-    required this.expenseInCents,
-    required this.pendingExpenseInCents,
-    required this.hideValues,
+/// Duas colunas lado a lado no desktop largo; empilha em telas estreitas ou
+/// com fonte grande.
+///
+/// [moreLeft] e [moreRight] continuam cada coluna logo abaixo dela no desktop,
+/// sem esperar a outra coluna terminar (evita buracos quando uma é mais
+/// alta). Empilhado, entram depois de [right], nessa ordem.
+class _TwoColumns extends StatelessWidget {
+  const _TwoColumns({
+    super.key,
+    required this.left,
+    required this.right,
+    this.moreLeft,
+    this.moreRight,
   });
 
-  final int incomeInCents;
-  final int expenseInCents;
-  final int pendingExpenseInCents;
-  final bool hideValues;
+  final Widget left;
+  final Widget right;
+  final Widget? moreLeft;
+  final Widget? moreRight;
+  static const leftFlex = 3;
+  static const rightFlex = 2;
 
   @override
   Widget build(BuildContext context) {
     final tokens = OrganizaDesignTokens.of(context);
-    final result = incomeInCents - expenseInCents;
-    final resultColor = result > 0
-        ? tokens.positive
-        : result < 0
-            ? Theme.of(context).colorScheme.error
-            : Theme.of(context).colorScheme.onSurface;
-    final metrics = [
-      _SnapshotMetricData(
-        icon: Icons.south_west_rounded,
-        label: 'Entradas',
-        context: 'recebidas no mês',
-        value: hideValues
-            ? '••••••'
-            : FinancialRules.formatBrl(incomeInCents, signed: true),
-        color: tokens.positive,
-      ),
-      _SnapshotMetricData(
-        icon: Icons.north_east_rounded,
-        label: 'Saídas',
-        context: 'pagas no mês',
-        value:
-            hideValues ? '••••••' : FinancialRules.formatBrl(-expenseInCents),
-        color: Theme.of(context).colorScheme.error,
-      ),
-      _SnapshotMetricData(
-        icon: result >= 0
-            ? Icons.trending_up_rounded
-            : Icons.trending_down_rounded,
-        label: 'Resultado',
-        context: 'entradas menos saídas',
-        value: hideValues
-            ? '••••••'
-            : FinancialRules.formatBrl(result, signed: true),
-        color: resultColor,
-      ),
-      _SnapshotMetricData(
-        icon: Icons.schedule_rounded,
-        label: 'Compromissos',
-        context: 'pendentes até o fim do mês',
-        value: hideValues
-            ? '••••••'
-            : FinancialRules.formatBrl(pendingExpenseInCents),
-        color: tokens.warning,
-      ),
-    ];
-    return HairlineSection(
-      title: 'Movimento do mês',
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.5;
-          final columns = largeText || constraints.maxWidth < 620 ? 2 : 4;
-          final spacing = tokens.spaceMd;
-          final itemWidth =
-              (constraints.maxWidth - spacing * (columns - 1)) / columns;
-          return Wrap(
-            key: const Key('desktop-month-summary'),
-            spacing: spacing,
-            runSpacing: tokens.spaceLg,
+    final gap = SizedBox(height: tokens.spaceXl);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.5;
+        if (constraints.maxWidth < 960 || largeText) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final metric in metrics)
-                SizedBox(
-                  width: itemWidth,
-                  child: _SnapshotMetric(data: metric),
-                ),
+              left,
+              gap,
+              right,
+              if (moreLeft != null) ...[gap, moreLeft!],
+              if (moreRight != null) ...[gap, moreRight!],
             ],
           );
-        },
-      ),
-    );
-  }
-}
-
-class _SnapshotMetricData {
-  const _SnapshotMetricData({
-    required this.icon,
-    required this.label,
-    required this.context,
-    required this.value,
-    required this.color,
-  });
-
-  final IconData icon;
-  final String label;
-  final String context;
-  final String value;
-  final Color color;
-}
-
-class _SnapshotMetric extends StatelessWidget {
-  const _SnapshotMetric({required this.data});
-
-  final _SnapshotMetricData data;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = OrganizaDesignTokens.of(context);
-    return Semantics(
-      label: '${data.label}: ${data.value}. ${data.context}',
-      child: ExcludeSemantics(
-        child: Column(
+        }
+        Widget column(Widget top, Widget? more) => more == null
+            ? top
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [top, gap, more],
+              );
+        return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Icon(data.icon, color: data.color),
-                SizedBox(width: tokens.spaceSm),
-                Expanded(
-                  child: Text(
-                    data.label,
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: tokens.spaceSm),
-            Text(
-              data.value,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: data.color,
-                fontWeight: FontWeight.w800,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-            SizedBox(height: tokens.spaceXs),
-            Text(
-              data.context,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+            Expanded(flex: leftFlex, child: column(left, moreLeft)),
+            SizedBox(width: tokens.spaceXl),
+            Expanded(flex: rightFlex, child: column(right, moreRight)),
           ],
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -1057,8 +737,11 @@ class _AccountsOverview extends StatelessWidget {
               builder: (context, constraints) {
                 final largeText =
                     MediaQuery.textScalerOf(context).scale(1) > 1.5;
-                final preferredColumns =
-                    !largeText && constraints.maxWidth >= 900 ? 4 : 2;
+                final preferredColumns = largeText || constraints.maxWidth < 440
+                    ? 1
+                    : constraints.maxWidth >= 900
+                        ? 4
+                        : 2;
                 final columns = visibleAccounts.length < preferredColumns
                     ? visibleAccounts.length
                     : preferredColumns;
@@ -1164,9 +847,19 @@ class _DashboardHero extends StatelessWidget {
     required this.available,
     required this.current,
     required this.hideValues,
+    this.availableCents,
+    this.onCustomize,
+    this.actions,
     this.hint,
   });
 
+  /// Botões redondos de ação, abaixo do saldo (fora da área sem semântica).
+  final Widget? actions;
+
+  /// Abre a personalização do card (lápis no canto).
+  final VoidCallback? onCustomize;
+
+  final int? availableCents;
   final String available;
   final String current;
   final bool hideValues;
@@ -1179,7 +872,7 @@ class _DashboardHero extends StatelessWidget {
     final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.5;
     final semanticAvailable = hideValues ? 'valor oculto' : available;
     final semanticCurrent = hideValues ? 'valor oculto' : current;
-    return Semantics(
+    final card = Semantics(
       container: true,
       label:
           'Disponível no mês: $semanticAvailable. Saldo atual: $semanticCurrent${hint == null ? '' : '. $hint'}',
@@ -1187,61 +880,124 @@ class _DashboardHero extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (largeText) ...[
-              _HeroWalletIcon(tokens: tokens, theme: theme),
-              SizedBox(height: tokens.spaceMd),
-              Text('Disponível no mês', style: theme.textTheme.titleMedium),
-              SizedBox(height: tokens.spaceSm),
-              _HeroValue(value: available),
-            ] else
-              Row(
-                children: [
-                  _HeroWalletIcon(tokens: tokens, theme: theme),
-                  SizedBox(width: tokens.spaceMd),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Disponível no mês',
-                          style: theme.textTheme.titleMedium,
-                        ),
-                        SizedBox(height: tokens.spaceXs),
-                        _HeroValue(value: available),
-                      ],
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Disponível no mês',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      letterSpacing: .3,
                     ),
                   ),
-                ],
-              ),
-            SizedBox(height: tokens.spaceMd),
-            Divider(
-              height: tokens.hairlineThickness,
-              thickness: tokens.hairlineThickness,
+                ),
+                if (!largeText) _HeroWalletIcon(tokens: tokens, theme: theme),
+                // Espaço do lápis, que fica fora da área sem semântica.
+                if (onCustomize != null) const SizedBox(width: 52),
+              ],
+            ),
+            SizedBox(height: tokens.spaceSm),
+            _HeroValue(
+              value: available,
+              cents: hideValues ? null : availableCents,
             ),
             SizedBox(height: tokens.spaceMd),
             if (hint != null)
               Text(hint!, style: theme.textTheme.bodyMedium)
-            else if (largeText)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Saldo atual', style: theme.textTheme.bodySmall),
-                  SizedBox(height: tokens.spaceXs),
-                  Text(current, style: theme.textTheme.titleMedium),
-                ],
-              )
             else
-              Row(
+              Wrap(
+                spacing: tokens.spaceSm,
+                runSpacing: tokens.spaceSm,
                 children: [
-                  Expanded(
-                    child:
-                        Text('Saldo atual', style: theme.textTheme.bodySmall),
+                  HeroPill(
+                    label: 'Saldo atual',
+                    value: current,
+                    color: tokens.positive,
                   ),
-                  Text(current, style: theme.textTheme.titleMedium),
                 ],
               ),
           ],
         ),
+      ),
+    );
+    final customize = onCustomize;
+    final top = customize == null
+        ? card
+        : Stack(
+            clipBehavior: Clip.none,
+            children: [
+              card,
+              Positioned(
+                top: -4,
+                right: -6,
+                child: IconButton(
+                  key: const Key('hero-customize'),
+                  tooltip: 'Personalizar card',
+                  onPressed: customize,
+                  icon: const Icon(Icons.edit_outlined, size: 20),
+                ),
+              ),
+            ],
+          );
+    final buttons = actions;
+    if (buttons == null || hint != null) return top;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        top,
+        SizedBox(height: tokens.spaceLg),
+        buttons,
+      ],
+    );
+  }
+}
+
+/// Etiqueta em pílula com contorno colorido, como "2 People" nas referências.
+class HeroPill extends StatelessWidget {
+  const HeroPill({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  final String label;
+  final String value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: ShapeDecoration(
+        color: color.withValues(alpha: .10),
+        shape: StadiumBorder(
+          side: BorderSide(color: color.withValues(alpha: .45)),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelMedium?.copyWith(color: color),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              value,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1255,62 +1011,157 @@ class _HeroWalletIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: tokens.quickActionDiameter,
-        height: tokens.quickActionDiameter,
+        width: 40,
+        height: 40,
         decoration: BoxDecoration(
-          color: theme.colorScheme.primary.withValues(alpha: .16),
+          color: theme.colorScheme.onSurface.withValues(alpha: .08),
           shape: BoxShape.circle,
         ),
         child: Icon(
           Icons.account_balance_wallet_outlined,
-          color: theme.colorScheme.primary,
+          size: 20,
+          color: theme.colorScheme.onSurface,
         ),
       );
 }
 
 class _HeroValue extends StatelessWidget {
-  const _HeroValue({required this.value});
+  const _HeroValue({required this.value, this.cents});
 
   final String value;
 
+  /// Quando presente, os dígitos do saldo embaralham e assentam ao abrir.
+  final int? cents;
+
   @override
-  Widget build(BuildContext context) => Text(
-        value,
-        style: Theme.of(context).textTheme.displaySmall?.copyWith(
-          fontWeight: FontWeight.w800,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
-      );
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.displaySmall?.copyWith(
+      fontWeight: FontWeight.w700,
+      letterSpacing: -1.4,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final amount = cents;
+    if (amount == null) return Text(value, style: style);
+    return ShuffleText(FinancialRules.formatBrl(amount), style: style);
+  }
 }
 
-class _HeroSurface extends StatelessWidget {
-  const _HeroSurface({required this.child});
+class HeroSurface extends StatelessWidget {
+  const HeroSurface({
+    super.key,
+    required this.style,
+    required this.child,
+    this.availableCents = 0,
+  });
 
+  /// 'solid', 'glass', 'minimal' ou 'aura' (ver OrganizaStore.heroStyles).
+  final String style;
   final Widget child;
+
+  /// Define as cores da Aura: frias no azul, quentes no vermelho.
+  final int availableCents;
 
   @override
   Widget build(BuildContext context) {
     final tokens = OrganizaDesignTokens.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [tokens.heroSurfaceStrong, tokens.heroSurface],
-        ),
-        borderRadius: BorderRadius.circular(tokens.radiusLg),
-        border: Border.all(
-          color: Theme.of(context).colorScheme.primary.withValues(alpha: .28),
-          width: tokens.hairlineThickness,
-        ),
-      ),
-      child: Padding(
-        padding: EdgeInsets.all(tokens.spaceLg),
-        child: child,
-      ),
-    );
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final padding = EdgeInsets.all(tokens.spaceLg);
+    switch (style) {
+      case 'glass':
+        return GlassSurface(
+          tint: Color.lerp(tokens.heroSurfaceStrong, scheme.primary, .06)!,
+          radius: tokens.radiusLg,
+          strength: .8,
+          padding: padding,
+          child: child,
+        );
+      case 'aura':
+        // Esfera de gradiente desfocada atrás do saldo, como uma capa de disco.
+        final palette = availableCents > 0
+            ? 'cool'
+            : availableCents < 0
+                ? 'warm'
+                : 'lime';
+        return DecoratedBox(
+          key: Key('hero-aura-$palette'),
+          decoration: BoxDecoration(
+            color: theme.cardTheme.color ?? scheme.surface,
+            borderRadius: BorderRadius.circular(tokens.radiusLg),
+            border: Border.all(color: scheme.outlineVariant),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(tokens.radiusLg),
+            child: Stack(
+              children: [
+                Positioned(
+                  right: -24,
+                  top: -36,
+                  child: Opacity(
+                    opacity: theme.brightness == Brightness.dark ? .9 : .8,
+                    child: AuraOrb(palette: palette, size: 340),
+                  ),
+                ),
+                Padding(padding: padding, child: child),
+              ],
+            ),
+          ),
+        );
+      case 'minimal':
+        // Grafite: cartão escuro com borda fina, como o "YOUR TRIP".
+        return DecoratedBox(
+          key: const Key('hero-minimal'),
+          decoration: BoxDecoration(
+            color: theme.cardTheme.color ?? scheme.surface,
+            borderRadius: BorderRadius.circular(tokens.radiusLg),
+            border: Border.all(color: scheme.outlineVariant),
+          ),
+          child: Padding(padding: padding, child: child),
+        );
+      default:
+        // Sólido, no estilo dos bancos digitais: uma cor só, texto branco.
+        final background = solidHeroColor(scheme.primary);
+        const foreground = Colors.white;
+        return DecoratedBox(
+          key: const Key('hero-solid'),
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(tokens.radiusLg),
+          ),
+          child: Theme(
+            data: theme.copyWith(
+              textTheme: theme.textTheme.apply(
+                bodyColor: foreground,
+                displayColor: foreground,
+              ),
+              colorScheme: scheme.copyWith(
+                primary: foreground,
+                onSurface: foreground,
+                onSurfaceVariant: foreground.withValues(alpha: .8),
+              ),
+              dividerTheme: theme.dividerTheme.copyWith(
+                color: foreground.withValues(alpha: .25),
+              ),
+            ),
+            child: Padding(padding: padding, child: child),
+          ),
+        );
+    }
   }
 }
+
+/// Cor do card sólido: a cor de destaque, escurecida até o texto branco
+/// ficar legível (contraste mínimo de 4,5:1).
+Color solidHeroColor(Color accent) {
+  var color = accent;
+  for (var i = 0; i < 12 && _contrastWithWhite(color) < 4.5; i++) {
+    color = Color.lerp(color, Colors.black, .12)!;
+  }
+  return color;
+}
+
+double _contrastWithWhite(Color color) =>
+    1.05 / (color.computeLuminance() + .05);
 
 class _Tip extends StatelessWidget {
   const _Tip({required this.onDismiss, required this.onAction});
@@ -1623,47 +1474,6 @@ class _EssentialRow extends StatelessWidget {
   }
 }
 
-class _RecentSection extends StatelessWidget {
-  const _RecentSection({
-    required this.title,
-    required this.items,
-    required this.accounts,
-    required this.hideValues,
-    required this.emptyText,
-    required this.onSeeAll,
-  });
-
-  final String title;
-  final List<TransactionRecord> items;
-  final List<Account> accounts;
-  final bool hideValues;
-  final String emptyText;
-  final VoidCallback onSeeAll;
-
-  @override
-  Widget build(BuildContext context) => HairlineSection(
-        title: title,
-        trailing: items.isEmpty
-            ? null
-            : TextButton(onPressed: onSeeAll, child: const Text('Ver todas')),
-        child: items.isEmpty
-            ? _InlineEmpty(
-                icon: Icons.receipt_long_outlined,
-                text: emptyText,
-              )
-            : Column(
-                children: [
-                  for (final item in items.take(5))
-                    _RecentTransactionRow(
-                      item: item,
-                      account: _findAccount(accounts, item.accountId),
-                      hideValues: hideValues,
-                    ),
-                ],
-              ),
-      );
-}
-
 class _RecentTransactionRow extends StatelessWidget {
   const _RecentTransactionRow({
     required this.item,
@@ -1746,7 +1556,7 @@ class _TransactionValue extends StatelessWidget {
               color: income
                   ? OrganizaDesignTokens.of(context).positive
                   : Theme.of(context).colorScheme.error,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w600,
             ),
       );
 }
@@ -1934,7 +1744,441 @@ DateTime _safeDate(int year, int month, int day) {
 }
 
 DateTime _monthStart(DateTime value) => DateTime(value.year, value.month);
-DateTime _shiftMonth(DateTime value, int amount) =>
-    DateTime(value.year, value.month + amount);
 DateTime _dateOnly(DateTime value) =>
     DateTime(value.year, value.month, value.day);
+
+/// Lançamentos do mês para o extrato: entradas, saídas e transferências,
+/// do mais recente ao mais antigo.
+List<TransactionRecord> _statementItems(Iterable<TransactionRecord> source) =>
+    source.toList()
+      ..sort((a, b) {
+        final byDate = b.occurredOn.compareTo(a.occurredOn);
+        return byDate != 0 ? byDate : b.createdAt.compareTo(a.createdAt);
+      });
+
+/// Fileira de botões redondos de ação do cartão de saldo.
+class _BankActions extends StatelessWidget {
+  const _BankActions({required this.actions});
+
+  final List<QuickActionItem> actions;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        container: true,
+        label: 'Ações rápidas',
+        child: Wrap(
+          key: const Key('desktop-quick-actions'),
+          spacing: 4,
+          runSpacing: 8,
+          children: [
+            for (final (index, action) in actions.indexed)
+              BankActionButton(
+                key: ValueKey('desktop-action-${action.label}'),
+                icon: action.icon,
+                label: action.label,
+                primary: index == 0,
+                onPressed: action.onPressed,
+              ),
+          ],
+        ),
+      );
+}
+
+/// Indicadores do mês com contador, tendência e minigráfico de 6 meses.
+class _MonthKpis extends StatelessWidget {
+  const _MonthKpis({
+    required this.transactions,
+    required this.month,
+    required this.incomeInCents,
+    required this.expenseInCents,
+    required this.pendingExpenseInCents,
+    required this.hideValues,
+  });
+
+  final List<TransactionRecord> transactions;
+  final DateTime month;
+  final int incomeInCents;
+  final int expenseInCents;
+  final int pendingExpenseInCents;
+  final bool hideValues;
+
+  List<int> _history(TransactionType type) => [
+        for (var offset = 5; offset >= 0; offset--)
+          FinancialRules.monthTotal(
+            transactions,
+            DateTime(month.year, month.month - offset),
+            type,
+          ),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = OrganizaDesignTokens.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final incomes = _history(TransactionType.income);
+    final expenses = _history(TransactionType.expense);
+    final results = [
+      for (var i = 0; i < incomes.length; i++) incomes[i] - expenses[i],
+    ];
+    final result = incomeInCents - expenseInCents;
+    final tiles = [
+      KpiTile(
+        icon: Icons.south_west_rounded,
+        label: 'Entradas',
+        value: incomeInCents,
+        format: (v) => FinancialRules.formatBrl(v, signed: true),
+        color: tokens.positive,
+        caption: 'recebidas no mês',
+        history: incomes,
+        hideValues: hideValues,
+      ),
+      KpiTile(
+        icon: Icons.north_east_rounded,
+        label: 'Saídas',
+        value: expenseInCents,
+        format: (v) => FinancialRules.formatBrl(-v),
+        color: scheme.error,
+        caption: 'pagas no mês',
+        history: expenses,
+        invertTrend: true,
+        hideValues: hideValues,
+      ),
+      KpiTile(
+        icon: result >= 0
+            ? Icons.trending_up_rounded
+            : Icons.trending_down_rounded,
+        label: 'Resultado',
+        value: result,
+        format: (v) => FinancialRules.formatBrl(v, signed: true),
+        color: result >= 0 ? tokens.positive : scheme.error,
+        caption: 'entradas menos saídas',
+        history: results,
+        hideValues: hideValues,
+      ),
+      KpiTile(
+        icon: Icons.schedule_rounded,
+        label: 'A pagar',
+        value: pendingExpenseInCents,
+        format: FinancialRules.formatBrl,
+        color: tokens.warning,
+        caption: 'pendentes até o fim do mês',
+        hideValues: hideValues,
+      ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Movimento do mês',
+            style: Theme.of(context).textTheme.titleMedium),
+        SizedBox(height: tokens.spaceMd),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.5;
+            final columns = largeText || constraints.maxWidth < 560 ? 2 : 4;
+            const spacing = 12.0;
+            final width =
+                (constraints.maxWidth - spacing * (columns - 1)) / columns;
+            return Wrap(
+              key: const Key('desktop-month-summary'),
+              spacing: spacing,
+              runSpacing: spacing,
+              children: [
+                for (final tile in tiles) SizedBox(width: width, child: tile),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// Extrato do mês agrupado por dia, como no app do banco.
+class _StatementSection extends StatelessWidget {
+  const _StatementSection({
+    required this.items,
+    required this.accounts,
+    required this.hideValues,
+    required this.today,
+    required this.onSeeAll,
+  });
+
+  final List<TransactionRecord> items;
+  final List<Account> accounts;
+  final bool hideValues;
+  final DateTime today;
+  final VoidCallback onSeeAll;
+
+  static const _limit = 6;
+
+  String _dayLabel(DateTime day) {
+    final date = _dateOnly(day);
+    if (date == today) return 'Hoje';
+    if (date == today.subtract(const Duration(days: 1))) return 'Ontem';
+    return '${date.day} de ${monthName(date.month)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final visible = items.take(_limit).toList();
+    final children = <Widget>[];
+    DateTime? currentDay;
+    for (final item in visible) {
+      final day = _dateOnly(item.occurredOn);
+      if (day != currentDay) {
+        currentDay = day;
+        children.add(Padding(
+          padding: EdgeInsets.only(top: children.isEmpty ? 0 : 12, bottom: 2),
+          child: Text(
+            _dayLabel(day),
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              letterSpacing: .4,
+            ),
+          ),
+        ));
+      }
+      children.add(_RecentTransactionRow(
+        item: item,
+        account: _findAccount(accounts, item.accountId),
+        hideValues: hideValues,
+      ));
+    }
+    return HairlineSection(
+      title: 'Extrato do mês',
+      trailing: items.isEmpty
+          ? null
+          : ExpandingIconButton(
+              key: const Key('statement-see-all'),
+              icon: Icons.arrow_forward_rounded,
+              label: 'Ver extrato completo',
+              onPressed: onSeeAll,
+            ),
+      child: items.isEmpty
+          ? const _InlineEmpty(
+              icon: Icons.receipt_long_outlined,
+              text: 'Nenhum lançamento neste mês.',
+            )
+          : Column(
+              key: const Key('dashboard-statement'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: children,
+            ),
+    );
+  }
+}
+
+/// Seus cartões: mini cartão, fatura atual e limite disponível.
+class _CardsOverview extends StatefulWidget {
+  const _CardsOverview({
+    required this.cards,
+    required this.purchases,
+    required this.now,
+    required this.hideValues,
+    required this.onOpenCards,
+  });
+
+  final List<CreditCard> cards;
+  final List<CardPurchase> purchases;
+  final DateTime now;
+  final bool hideValues;
+  final VoidCallback onOpenCards;
+
+  @override
+  State<_CardsOverview> createState() => _CardsOverviewState();
+}
+
+class _CardsOverviewState extends State<_CardsOverview> {
+  int _selected = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final cards = widget.cards;
+    final index = _selected.clamp(0, cards.length - 1);
+    final card = cards[index];
+    final now = widget.now;
+    final invoice =
+        CreditCardRules.currentInvoiceTotal(card, widget.purchases, now);
+    final available =
+        CreditCardRules.availableLimit(card, widget.purchases, now);
+    final usage = CreditCardRules.usageRatio(card, widget.purchases, now);
+    final today = _dateOnly(now);
+    var due = _safeDate(today.year, today.month, card.dueDay);
+    if (due.isBefore(today)) {
+      due = _safeDate(today.year, today.month + 1, card.dueDay);
+    }
+    var closing = _safeDate(today.year, today.month, card.closingDay);
+    if (closing.isBefore(today)) {
+      closing = _safeDate(today.year, today.month + 1, card.closingDay);
+    }
+    final daysToDue = due.difference(today).inDays;
+    String dayMonth(DateTime date) =>
+        '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}';
+    final figures = theme.textTheme.titleMedium?.copyWith(
+      fontWeight: FontWeight.w600,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final usageColor = usage > .8
+        ? scheme.error
+        : usage > .5
+            ? const Color(0xFFF5A524)
+            : scheme.primary;
+    return HairlineSection(
+      title: 'Seus cartões',
+      trailing: ExpandingIconButton(
+        icon: Icons.arrow_forward_rounded,
+        label: 'Ver cartões',
+        onPressed: widget.onOpenCards,
+      ),
+      child: Column(
+        key: const Key('dashboard-cards'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          CardWallet(
+            count: cards.length,
+            selected: index,
+            onSelected: (value) => setState(() => _selected = value),
+            labelBuilder: (i) =>
+                'Cartão ${cards[i].name}, final ${cards[i].lastFour}',
+            faceBuilder: (context, i, front, inset) => front
+                ? TiltableCreditCard(
+                    card: cards[i],
+                    hideValues: widget.hideValues,
+                    bottomInset: inset,
+                  )
+                : CreditCardVisual(
+                    card: cards[i],
+                    hideValues: widget.hideValues,
+                  ),
+          ),
+          const SizedBox(height: 16),
+          FadeThroughSwitcher(
+            child: Column(
+              key: ValueKey('wallet-details-${card.id}'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Fatura atual',
+                              style: theme.textTheme.bodySmall),
+                          Text(
+                            _visibleMoney(invoice, widget.hideValues),
+                            style: figures,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text('Disponível', style: theme.textTheme.bodySmall),
+                        Text(
+                          _visibleMoney(available, widget.hideValues),
+                          style: figures,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                AnimatedBar(value: usage, color: usageColor, height: 6),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        widget.hideValues
+                            ? 'Limite usado'
+                            : '${(usage * 100).round()}% do limite usado',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                    Text(
+                      widget.hideValues
+                          ? 'Limite ••••••'
+                          : 'Limite ${FinancialRules.formatBrl(card.limitInCents)}',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    _CardDateChip(
+                      icon: Icons.lock_clock_outlined,
+                      label: 'Fecha ${dayMonth(closing)}',
+                    ),
+                    _CardDateChip(
+                      key: const Key('card-due-chip'),
+                      icon: Icons.event_outlined,
+                      label: daysToDue == 0
+                          ? 'Vence hoje'
+                          : daysToDue == 1
+                              ? 'Vence amanhã'
+                              : 'Vence ${dayMonth(due)}',
+                      highlight: daysToDue <= 3 && invoice > 0,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  key: const Key('card-open-invoice'),
+                  onPressed: widget.onOpenCards,
+                  icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                  label: const Text('Ver fatura e compras'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CardDateChip extends StatelessWidget {
+  const _CardDateChip({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.highlight = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool highlight;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final color = highlight ? scheme.error : scheme.onSurfaceVariant;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: (highlight ? scheme.error : scheme.surfaceContainerHighest)
+            .withValues(alpha: highlight ? .12 : .5),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 15, color: color),
+        const SizedBox(width: 6),
+        Text(label,
+            style: Theme.of(context)
+                .textTheme
+                .labelMedium
+                ?.copyWith(color: highlight ? scheme.error : null)),
+      ]),
+    );
+  }
+}

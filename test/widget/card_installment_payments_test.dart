@@ -71,6 +71,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('0 pagas · 3 restantes'), findsOneWidget);
+    await tester.tap(find.byTooltip('Ações da compra'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Gerenciar parcelas'));
     await tester.pumpAndSettle();
     expect(find.text('Parcela 1/3'), findsOneWidget);
@@ -127,7 +129,9 @@ void main() {
     await tester.tap(find.text('Ver histórico'));
     await tester.pumpAndSettle();
     expect(find.text('Notebook antigo'), findsOneWidget);
-    expect(find.text('Gerenciar parcelas'), findsOneWidget);
     expect(find.text('3 parcelas'), findsOneWidget);
+    await tester.tap(find.byTooltip('Ações da compra'));
+    await tester.pumpAndSettle();
+    expect(find.text('Gerenciar parcelas'), findsOneWidget);
   });
 }

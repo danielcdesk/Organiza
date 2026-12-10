@@ -51,5 +51,6 @@ Thumbs.db
 coverage/
 test/**/failures/
 
-# Mantido localmente até a credencial do GitHub permitir atualizar workflows.
-.github/workflows/ci.yml
+
+# Imagens geradas pelo tour visual (test/tour)
+test/tour/screens/

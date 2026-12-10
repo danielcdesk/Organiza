@@ -1,10 +1,13 @@
+import 'package:clock/clock.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../domain/models.dart';
+import 'icon_gallery.dart';
 import 'shared_widgets.dart';
+import 'subscription_platform_mark.dart';
 import '../services/local_image_service.dart';
 
 class AccountInput {
@@ -642,7 +645,7 @@ class _TransactionDialogState extends State<TransactionDialog> {
   late List<FinanceSubcategory> _subcategories;
   late String _category;
   late String _subcategory;
-  var _occurredOn = DateTime.now();
+  var _occurredOn = clock.now();
   var _scheduleType = TransactionScheduleType.single;
   String? _error;
 
@@ -998,7 +1001,7 @@ class _TransactionDialogState extends State<TransactionDialog> {
       context: context,
       initialDate: _occurredOn,
       firstDate: DateTime(2000),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
+      lastDate: clock.now().add(const Duration(days: 365)),
     );
     if (value != null && mounted) setState(() => _occurredOn = value);
   }
@@ -1023,40 +1026,14 @@ class _CategoryOption extends StatelessWidget {
             color: color.withValues(alpha: .12),
             borderRadius: BorderRadius.circular(9),
           ),
-          child:
-              Icon(_categoryIcon(name), color: color, size: compact ? 14 : 16),
+          child: CategoryIcon(
+              name: name, color: color, size: compact ? 14 : 16, boxed: false),
         ),
         const SizedBox(width: 9),
         Flexible(child: Text(name, overflow: TextOverflow.ellipsis)),
       ],
     );
   }
-}
-
-IconData _categoryIcon(String name) {
-  final value = name.toLowerCase();
-  if (value.contains('aliment') || value.contains('mercado')) {
-    return Icons.restaurant_outlined;
-  }
-  if (value.contains('moradia') || value.contains('casa')) {
-    return Icons.home_outlined;
-  }
-  if (value.contains('transport') || value.contains('combust')) {
-    return Icons.directions_car_outlined;
-  }
-  if (value.contains('saúde') || value.contains('farm')) {
-    return Icons.favorite_outline_rounded;
-  }
-  if (value.contains('salário') || value.contains('renda')) {
-    return Icons.payments_outlined;
-  }
-  if (value.contains('educ')) return Icons.school_outlined;
-  if (value.contains('lazer') || value.contains('evento')) {
-    return Icons.local_activity_outlined;
-  }
-  if (value.contains('pet')) return Icons.pets_outlined;
-  if (value.contains('transfer')) return Icons.swap_horiz_rounded;
-  return Icons.category_outlined;
 }
 
 class _AccountOption extends StatelessWidget {
@@ -1762,7 +1739,7 @@ class _InvestmentDialogState extends State<InvestmentDialog> {
   }
 
   Future<void> _pickMaturity() async {
-    final now = DateTime.now();
+    final now = clock.now();
     final value = await showDatePicker(
       context: context,
       initialDate: _maturityDate ?? now.add(const Duration(days: 365)),
@@ -1790,23 +1767,35 @@ class BudgetInput {
 }
 
 class SubscriptionInput {
-  const SubscriptionInput(
-      {required this.name,
-      required this.amountInCents,
-      required this.billingDay,
-      required this.category});
+  const SubscriptionInput({
+    required this.name,
+    required this.amountInCents,
+    required this.billingDay,
+    required this.category,
+    this.iconKey,
+    this.customIconPath,
+  });
   final String name;
   final int amountInCents;
   final int billingDay;
   final String category;
+  final String? iconKey;
+  final String? customIconPath;
 }
 
 class SubscriptionDialog extends StatefulWidget {
-  const SubscriptionDialog(
-      {super.key, required this.categories, this.subscription});
+  const SubscriptionDialog({
+    super.key,
+    required this.categories,
+    this.subscription,
+    this.pickImage,
+  });
 
   final List<String> categories;
   final Subscription? subscription;
+
+  /// Troca o seletor de imagem (testes).
+  final Future<String?> Function()? pickImage;
 
   @override
   State<SubscriptionDialog> createState() => _SubscriptionDialogState();
@@ -1816,7 +1805,10 @@ class _SubscriptionDialogState extends State<SubscriptionDialog> {
   final _name = TextEditingController();
   final _amount = TextEditingController();
   final _day = TextEditingController(text: '10');
+  final _search = TextEditingController();
   late String _category;
+  String? _iconKey;
+  String? _customIconPath;
   String? _error;
 
   @override
@@ -1832,7 +1824,11 @@ class _SubscriptionDialogState extends State<SubscriptionDialog> {
       _name.text = item.name;
       _amount.text = _investmentMoneyInput(item.amountInCents);
       _day.text = item.billingDay.toString();
+      _iconKey = item.iconKey;
+      _customIconPath = item.customIconPath;
     }
+    _name.addListener(() => setState(() {}));
+    _search.addListener(() => setState(() {}));
   }
 
   @override
@@ -1840,60 +1836,175 @@ class _SubscriptionDialogState extends State<SubscriptionDialog> {
     _name.dispose();
     _amount.dispose();
     _day.dispose();
+    _search.dispose();
     super.dispose();
   }
 
+  void _choosePlatform(SubscriptionPlatform platform) {
+    setState(() {
+      _iconKey = platform.id;
+      _customIconPath = null;
+      _name.text = platform.name;
+      if (widget.categories.contains(platform.category)) {
+        _category = platform.category;
+      }
+      _error = null;
+    });
+  }
+
+  Future<void> _chooseIcon() async {
+    final choice = await showIconPicker(
+      context,
+      title: 'Ícone da assinatura',
+      selectedKey: _iconKey,
+      pickImage: widget.pickImage,
+    );
+    if (choice == null || !mounted) return;
+    setState(() {
+      _iconKey = choice.iconKey;
+      _customIconPath = choice.customIconPath;
+    });
+  }
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: Text(widget.subscription == null
-            ? 'Nova assinatura'
-            : 'Editar assinatura'),
-        content: SizedBox(
-          width: 430,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(
-                controller: _name,
-                autofocus: true,
+  Widget build(BuildContext context) {
+    final query = _search.text.trim().toLowerCase();
+    final platforms = subscriptionPlatforms
+        .where(
+            (item) => query.isEmpty || item.name.toLowerCase().contains(query))
+        .toList();
+    final scheme = Theme.of(context).colorScheme;
+    return AlertDialog(
+      title: Text(widget.subscription == null
+          ? 'Nova assinatura'
+          : 'Editar assinatura'),
+      content: SizedBox(
+        width: 520,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Escolha a plataforma',
+                  style: Theme.of(context).textTheme.labelLarge),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _search,
                 decoration: const InputDecoration(
-                    labelText: 'Nome',
-                    hintText: 'Ex.: Netflix, Spotify, academia...')),
-            const SizedBox(height: 12),
-            Row(children: [
-              Expanded(
-                  child: TextField(
-                      controller: _amount,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(
-                          labelText: 'Valor mensal (R\$)'))),
-              const SizedBox(width: 12),
+                  isDense: true,
+                  prefixIcon: Icon(Icons.search_rounded),
+                  hintText: 'Buscar Netflix, Spotify, iCloud...',
+                ),
+              ),
+              const SizedBox(height: 10),
               SizedBox(
-                  width: 110,
-                  child: TextField(
-                      controller: _day,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Dia'))),
-            ]),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-                initialValue: _category,
-                decoration: const InputDecoration(labelText: 'Categoria'),
-                items: widget.categories
-                    .map((value) =>
-                        DropdownMenuItem(value: value, child: Text(value)))
-                    .toList(),
-                onChanged: (value) => setState(() => _category = value!)),
-            _DialogError(_error),
-          ]),
+                height: 168,
+                child: platforms.isEmpty
+                    ? Center(
+                        child: Text(
+                          'Nenhuma plataforma encontrada. Digite o nome abaixo '
+                          'e escolha um ícone.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: scheme.onSurfaceVariant),
+                        ),
+                      )
+                    : GridView.extent(
+                        maxCrossAxisExtent: 84,
+                        mainAxisSpacing: 6,
+                        crossAxisSpacing: 6,
+                        childAspectRatio: .92,
+                        children: [
+                          for (final platform in platforms)
+                            _PlatformTile(
+                              platform: platform,
+                              selected: _iconKey == platform.id &&
+                                  _customIconPath == null,
+                              onTap: () => _choosePlatform(platform),
+                            ),
+                        ],
+                      ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Tooltip(
+                    message: 'Trocar ícone',
+                    child: InkWell(
+                      key: const ValueKey('subscription-icon-button'),
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: _chooseIcon,
+                      child: Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: SubscriptionPlatformMark(
+                          name: _name.text,
+                          category: _category,
+                          iconKey: _iconKey,
+                          customIconPath: _customIconPath,
+                          size: 48,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextField(
+                      controller: _name,
+                      decoration: const InputDecoration(
+                          labelText: 'Nome',
+                          hintText: 'Ex.: Netflix, academia, seguro...'),
+                    ),
+                  ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.only(left: 2, top: 4),
+                child: TextButton.icon(
+                  onPressed: _chooseIcon,
+                  icon: const Icon(Icons.image_outlined, size: 18),
+                  label: const Text('Escolher ícone ou imagem própria'),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(children: [
+                Expanded(
+                    child: TextField(
+                        controller: _amount,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        decoration: const InputDecoration(
+                            labelText: 'Valor mensal (R\$)'))),
+                const SizedBox(width: 12),
+                SizedBox(
+                    width: 110,
+                    child: TextField(
+                        controller: _day,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Dia'))),
+              ]),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                  key: ValueKey(_category),
+                  initialValue: _category,
+                  decoration: const InputDecoration(labelText: 'Categoria'),
+                  items: widget.categories
+                      .map((value) => DropdownMenuItem(
+                          value: value, child: _CategoryOption(name: value)))
+                      .toList(),
+                  onChanged: (value) => setState(() => _category = value!)),
+              _DialogError(_error),
+            ],
+          ),
         ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancelar')),
-          FilledButton(
-              onPressed: _submit, child: const Text('Salvar assinatura')),
-        ],
-      );
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar')),
+        FilledButton(
+            onPressed: _submit, child: const Text('Salvar assinatura')),
+      ],
+    );
+  }
 
   void _submit() {
     final amount = parseMoney(_amount.text);
@@ -1910,10 +2021,67 @@ class _SubscriptionDialogState extends State<SubscriptionDialog> {
     Navigator.pop(
         context,
         SubscriptionInput(
-            name: _name.text,
-            amountInCents: amount,
-            billingDay: day,
-            category: _category));
+          name: _name.text,
+          amountInCents: amount,
+          billingDay: day,
+          category: _category,
+          iconKey: _iconKey,
+          customIconPath: _customIconPath,
+        ));
+  }
+}
+
+class _PlatformTile extends StatelessWidget {
+  const _PlatformTile({
+    required this.platform,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final SubscriptionPlatform platform;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: platform.name,
+      child: InkWell(
+        key: ValueKey('platform-${platform.id}'),
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            color: selected ? scheme.primary.withValues(alpha: .14) : null,
+            border: Border.all(
+              color: selected ? scheme.primary : Colors.transparent,
+              width: 1.5,
+            ),
+          ),
+          padding: const EdgeInsets.all(4),
+          child: ExcludeSemantics(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                PlatformLogo(platform: platform, size: 38),
+                const SizedBox(height: 5),
+                Text(
+                  platform.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 10.5),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -2184,7 +2352,7 @@ class _FinancialGoalDialogState extends State<FinancialGoalDialog> {
       );
 
   Future<void> _pickDeadline() async {
-    final now = DateTime.now();
+    final now = clock.now();
     final value = await showDatePicker(
       context: context,
       initialDate: _deadline ?? now.add(const Duration(days: 180)),

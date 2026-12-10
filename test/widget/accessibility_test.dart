@@ -12,12 +12,25 @@ import 'package:organiza/presentation/overview_widgets.dart';
 void main() {
   group('contraste do tema', () {
     for (final accent in OrganizaTheme.accentColors.keys) {
-      for (final brightness in Brightness.values) {
-        test('mantém contraste mínimo em $brightness com $accent', () {
-          final scheme = (brightness == Brightness.light
-                  ? OrganizaTheme.light(accent)
-                  : OrganizaTheme.dark(accent))
+      for (final themeId in const ['dark', 'light', 'gold', 'twilight']) {
+        test('mantém contraste mínimo em $themeId com $accent', () {
+          final scheme = switch (themeId) {
+            'light' => OrganizaTheme.light(accent),
+            'gold' => OrganizaTheme.gold(accent),
+            'twilight' => OrganizaTheme.twilight(accent),
+            _ => OrganizaTheme.dark(accent),
+          }
               .colorScheme;
+          final theme = switch (themeId) {
+            'light' => OrganizaTheme.light(accent),
+            'gold' => OrganizaTheme.gold(accent),
+            'twilight' => OrganizaTheme.twilight(accent),
+            _ => OrganizaTheme.dark(accent),
+          };
+          expect(_contrast(scheme.onSurface, theme.cardTheme.color!),
+              greaterThanOrEqualTo(4.5));
+          expect(_contrast(scheme.onInverseSurface, scheme.inverseSurface),
+              greaterThanOrEqualTo(4.5));
 
           expect(_contrast(scheme.primary, scheme.surface),
               greaterThanOrEqualTo(4.5));

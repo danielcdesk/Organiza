@@ -8,8 +8,10 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../application/organiza_store.dart';
+import '../domain/alert_rules.dart';
 import '../domain/models.dart';
 import '../domain/financial_rules.dart';
+import 'bank_widgets.dart';
 import 'basic_pages.dart';
 import 'cards_page.dart';
 import 'subscriptions_page.dart';
@@ -17,6 +19,7 @@ import 'dashboard_page.dart';
 import 'dialogs.dart';
 import 'investments_page.dart';
 import 'goals_page.dart';
+import 'icon_gallery.dart';
 import 'organiza_theme.dart';
 import 'organiza_icons.dart';
 import 'reports_page.dart';
@@ -37,49 +40,62 @@ class OrganizaApp extends StatefulWidget {
 }
 
 class _OrganizaAppState extends State<OrganizaApp> {
-  ThemeMode _themeMode = ThemeMode.dark;
-  late String _accentPreference;
+  late String _themePreference;
 
   @override
   void initState() {
     super.initState();
-    _themeMode = ThemeMode.values.firstWhere(
-      (mode) => mode.name == widget.store.themePreference,
-      orElse: () => ThemeMode.dark,
-    );
-    _accentPreference = widget.store.accentPreference;
+    _themePreference = widget.store.themePreference;
   }
 
-  void _changeTheme(ThemeMode mode) {
-    widget.store.saveThemePreference(mode.name);
-    setState(() => _themeMode = mode);
-  }
-
-  void _changeAccent(String value) {
-    widget.store.saveAccentPreference(value);
-    setState(() => _accentPreference = value);
+  void _changeTheme(String theme) {
+    widget.store.saveThemePreference(theme);
+    setState(() => _themePreference = theme);
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-        title: 'Organiza',
-        debugShowCheckedModeBanner: false,
-        locale: const Locale('pt', 'BR'),
-        supportedLocales: const [Locale('pt', 'BR')],
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        themeMode: _themeMode,
-        theme: OrganizaTheme.light(_accentPreference),
-        darkTheme: OrganizaTheme.dark(_accentPreference),
-        routes: {
-          if (kDebugMode)
-            '/debug/components': (_) => const DebugComponentCatalogPage(),
+  Widget build(BuildContext context) {
+    final (themeMode, lightTheme, darkTheme) =
+        OrganizaTheme.themeFor(_themePreference, 'organiza');
+    return MaterialApp(
+      title: 'Organiza',
+      debugShowCheckedModeBanner: false,
+      locale: const Locale('pt', 'BR'),
+      supportedLocales: const [Locale('pt', 'BR')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      themeMode: themeMode,
+      theme: lightTheme,
+      darkTheme: darkTheme,
+      themeAnimationDuration: const Duration(milliseconds: 280),
+      themeAnimationCurve: Curves.easeOutCubic,
+      // A preferência "Animações" desligada vale como "reduzir movimento"
+      // para todo o app; o ajuste do Windows continua sendo respeitado.
+      builder: (context, child) => ListenableBuilder(
+        listenable: widget.store,
+        builder: (context, _) {
+          final media = MediaQuery.of(context);
+          return MediaQuery(
+            data: media.copyWith(
+              disableAnimations:
+                  media.disableAnimations || !widget.store.animationsEnabled,
+            ),
+            child: CategoryIconScope(
+              categories: widget.store.financeCategories,
+              child: child!,
+            ),
+          );
         },
-        home: OrganizaShell(
-          store: widget.store,
-          onThemeChanged: _changeTheme,
-          onAccentChanged: _changeAccent,
-        ),
-      );
+      ),
+      routes: {
+        if (kDebugMode)
+          '/debug/components': (_) => const DebugComponentCatalogPage(),
+      },
+      home: OrganizaShell(
+        store: widget.store,
+        onThemeChanged: _changeTheme,
+      ),
+    );
+  }
 }
 
 class OrganizaShell extends StatefulWidget {
@@ -87,12 +103,10 @@ class OrganizaShell extends StatefulWidget {
     super.key,
     required this.store,
     required this.onThemeChanged,
-    required this.onAccentChanged,
   });
 
   final OrganizaStore store;
-  final ValueChanged<ThemeMode> onThemeChanged;
-  final ValueChanged<String> onAccentChanged;
+  final ValueChanged<String> onThemeChanged;
 
   @override
   State<OrganizaShell> createState() => _OrganizaShellState();
@@ -209,6 +223,10 @@ class _OrganizaShellState extends State<OrganizaShell> {
                           profileName: widget.store.profileName,
                           profilePhotoPath: widget.store.profilePhotoPath,
                           onSelect: (index) => setState(() => _page = index),
+                          hideValues: _hideValues,
+                          onToggleValues: _toggleValues,
+                          onSearch: _openSearch,
+                          transparent: widget.store.sidebarTransparent,
                           onCollapse: compact
                               ? null
                               : () => setState(() => _collapsed = !_collapsed),
@@ -219,11 +237,8 @@ class _OrganizaShellState extends State<OrganizaShell> {
                         child: Container(
                           clipBehavior: Clip.antiAlias,
                           decoration: BoxDecoration(
-                            color: Theme.of(context).colorScheme.surface,
+                            color: Theme.of(context).scaffoldBackgroundColor,
                             borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: Theme.of(context).dividerColor,
-                            ),
                           ),
                           child: Column(
                             children: [
@@ -232,6 +247,23 @@ class _OrganizaShellState extends State<OrganizaShell> {
                                 hideValues: _hideValues,
                                 onSearch: _openSearch,
                                 onToggleValues: _toggleValues,
+                                themePreference: widget.store.themePreference,
+                                alerts: AlertRules.build(
+                                  transactions: widget.store.transactions,
+                                  cards: widget.store.creditCards,
+                                  purchases: widget.store.cardPurchases,
+                                  subscriptions: widget.store.subscriptions,
+                                  budgets: widget.store.budgets,
+                                  today: widget.store.clock.now(),
+                                ),
+                                onOpenAlert: (alert) => setState(
+                                  () => _page = switch (alert.kind) {
+                                    FinanceAlertKind.overdue => 1,
+                                    FinanceAlertKind.invoice => 3,
+                                    FinanceAlertKind.subscription => 10,
+                                    FinanceAlertKind.budget => 6,
+                                  },
+                                ),
                                 onThemeChanged: widget.onThemeChanged,
                                 isFullscreen: _isFullscreen,
                                 onToggleFullscreen: _toggleFullscreen,
@@ -490,6 +522,10 @@ class _OrganizaShellState extends State<OrganizaShell> {
             onDelete: _deleteTransaction,
             onSettledChanged: widget.store.setTransactionSettled,
             onEdit: _editTransaction,
+            onNewIncome: () =>
+                _openTransactionDialog(initialType: TransactionType.income),
+            onTransfer: () =>
+                _openTransactionDialog(initialType: TransactionType.transfer),
           ),
         2 => AccountsPage(
             store: widget.store,
@@ -545,8 +581,6 @@ class _OrganizaShellState extends State<OrganizaShell> {
         9 => SettingsPage(
             hideValues: _hideValues,
             onThemeChanged: widget.onThemeChanged,
-            onAccentChanged: widget.onAccentChanged,
-            accentPreference: widget.store.accentPreference,
             themePreference: widget.store.themePreference,
             quickPages: widget.store.mobileQuickPages,
             onQuickPagesChanged: widget.store.updateMobileQuickPages,
@@ -555,7 +589,16 @@ class _OrganizaShellState extends State<OrganizaShell> {
             profilePhotoPath: widget.store.profilePhotoPath,
             onEditProfile: _openProfileDialog,
             onExportBackup: _exportEncryptedBackup,
-            onRestoreBackup: _restoreEncryptedBackup),
+            onRestoreBackup: _restoreEncryptedBackup,
+            animationsEnabled: widget.store.animationsEnabled,
+            onAnimationsChanged: widget.store.saveAnimationsPreference,
+            sidebarTransparent: widget.store.sidebarTransparent,
+            onSidebarTransparentChanged:
+                widget.store.saveSidebarTransparentPreference,
+            classicLayout: widget.store.classicLayout,
+            onClassicLayoutChanged: widget.store.saveClassicLayoutPreference,
+            onManageCategoryIcons: _manageCategoryIcons,
+            onShowPrivacyPolicy: _showPrivacyPolicy),
         10 => SubscriptionsPage(
             store: widget.store,
             hideValues: _hideValues,
@@ -1122,6 +1165,26 @@ class _OrganizaShellState extends State<OrganizaShell> {
 
   Future<void> _openSubscriptionDialog() => _showSubscriptionDialog();
 
+  Future<void> _manageCategoryIcons() => showDialog<void>(
+        context: context,
+        builder: (_) => CategoryIconsDialog(
+          listenable: widget.store,
+          categories: () => widget.store.financeCategories,
+          onChanged: (category, choice) {
+            try {
+              widget.store.setFinanceCategoryIcon(
+                category.id,
+                iconKey: choice.iconKey,
+                customIconPath: choice.customIconPath,
+              );
+            } on ArgumentError catch (error) {
+              _showError(error.message?.toString() ??
+                  'Não foi possível trocar o ícone.');
+            }
+          },
+        ),
+      );
+
   Future<void> _editSubscription(String id) async {
     final item =
         widget.store.subscriptions.where((value) => value.id == id).firstOrNull;
@@ -1145,14 +1208,18 @@ class _OrganizaShellState extends State<OrganizaShell> {
             name: value.name,
             amountInCents: value.amountInCents,
             billingDay: value.billingDay,
-            category: value.category);
+            category: value.category,
+            iconKey: value.iconKey,
+            customIconPath: value.customIconPath);
       } else {
         widget.store.updateSubscription(
             id: existing.id,
             name: value.name,
             amountInCents: value.amountInCents,
             billingDay: value.billingDay,
-            category: value.category);
+            category: value.category,
+            iconKey: value.iconKey,
+            customIconPath: value.customIconPath);
       }
     } on ArgumentError catch (error) {
       _showError(
@@ -1310,8 +1377,15 @@ class _Sidebar extends StatelessWidget {
     required this.profileName,
     required this.profilePhotoPath,
     required this.onSelect,
+    required this.hideValues,
+    required this.onToggleValues,
+    required this.onSearch,
     required this.onCollapse,
+    this.transparent = false,
   });
+
+  /// Sem fundo nem borda: a barra fica sobre o fundo do app.
+  final bool transparent;
 
   final bool collapsed;
   final int selected;
@@ -1319,31 +1393,24 @@ class _Sidebar extends StatelessWidget {
   final String profileName;
   final String? profilePhotoPath;
   final ValueChanged<int> onSelect;
+  final bool hideValues;
+  final VoidCallback onToggleValues;
+  final VoidCallback onSearch;
   final VoidCallback? onCollapse;
 
   @override
   Widget build(BuildContext context) {
     final parentTheme = Theme.of(context);
     final dark = parentTheme.brightness == Brightness.dark;
-    final sidebarBorder =
-        dark ? const Color(0xFF292B31) : const Color(0xFFE0E1EA);
-    final sidebarText =
-        dark ? const Color(0xFFF7F3EE) : const Color(0xFF292832);
-    final sidebarMuted =
-        dark ? const Color(0xFFA9A6AD) : const Color(0xFF747382);
-    final sidebarSurface =
-        dark ? const Color(0xFF101114) : const Color(0xFFF0F1F7);
-    final sidebarCard =
-        dark ? const Color(0xFF1B1C21) : const Color(0xFFE6E7F0);
+    final scheme = parentTheme.colorScheme;
+    final sidebarBorder = scheme.outlineVariant;
+    final sidebarText = scheme.onSurface;
+    final sidebarMuted = scheme.onSurfaceVariant;
+    final sidebarSurface = scheme.surfaceContainerLow;
+    final sidebarCard = scheme.surfaceContainerHigh;
     final sidebarTheme = parentTheme.copyWith(
       dividerColor: sidebarBorder,
-      colorScheme: parentTheme.colorScheme.copyWith(
-        primary: parentTheme.colorScheme.primary,
-        onPrimary: dark ? const Color(0xFF17110A) : Colors.white,
-        surface: sidebarSurface,
-        onSurface: sidebarText,
-        onSurfaceVariant: sidebarMuted,
-      ),
+      colorScheme: scheme.copyWith(surface: sidebarSurface),
     );
     return Theme(
       data: sidebarTheme,
@@ -1354,15 +1421,19 @@ class _Sidebar extends StatelessWidget {
         curve: Curves.easeOutCubic,
         width: collapsed ? 72 : 224,
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: dark
-                ? const [Color(0xFF18191D), Color(0xFF0E0F11)]
-                : const [Color(0xFFF6F7FB), Color(0xFFE9EAF3)],
-          ),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: sidebarBorder),
+          color: transparent ? Colors.transparent : sidebarSurface,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(
+              color: transparent ? Colors.transparent : sidebarBorder),
+          boxShadow: dark || transparent
+              ? null
+              : [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: .05),
+                    blurRadius: 18,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
         ),
         child: SafeArea(
           child: Column(
@@ -1408,55 +1479,84 @@ class _Sidebar extends StatelessWidget {
               if (!collapsed)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 2, 12, 2),
-                  child: Material(
-                    color: sidebarCard,
-                    borderRadius: BorderRadius.circular(13),
-                    child: InkWell(
-                      onTap: () => onSelect(9),
+                  child: MenuAnchor(
+                    alignmentOffset: const Offset(0, 6),
+                    menuChildren: [
+                      MenuItemButton(
+                        key: const Key('profile-menu-settings'),
+                        leadingIcon: const Icon(Icons.person_outline_rounded),
+                        onPressed: () => onSelect(9),
+                        child: const Text('Perfil e configurações'),
+                      ),
+                      MenuItemButton(
+                        key: const Key('profile-menu-values'),
+                        leadingIcon: Icon(hideValues
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined),
+                        onPressed: onToggleValues,
+                        child: Text(
+                            hideValues ? 'Mostrar valores' : 'Ocultar valores'),
+                      ),
+                      MenuItemButton(
+                        key: const Key('profile-menu-search'),
+                        leadingIcon: const Icon(Icons.search_rounded),
+                        trailingIcon: const _KeyHint('Ctrl K'),
+                        onPressed: onSearch,
+                        child: const Text('Buscar'),
+                      ),
+                    ],
+                    builder: (context, menu, _) => Material(
+                      color: sidebarCard,
                       borderRadius: BorderRadius.circular(13),
-                      child: Padding(
-                        padding:
-                            EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                        child: Row(
-                          children: [
-                            CircleAvatar(
-                              radius: 13,
-                              backgroundColor: dark
-                                  ? const Color(0xFF3B473F)
-                                  : const Color(0xFFD8D9E5),
-                              backgroundImage: profilePhotoPath != null &&
-                                      File(profilePhotoPath!).existsSync()
-                                  ? FileImage(File(profilePhotoPath!))
-                                  : null,
-                              child: profilePhotoPath == null ||
-                                      !File(profilePhotoPath!).existsSync()
-                                  ? Icon(Icons.person_outline_rounded,
-                                      size: 16, color: sidebarText)
-                                  : null,
-                            ),
-                            SizedBox(width: 9),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                      profileName.isEmpty
-                                          ? 'Perfil local'
-                                          : profileName,
-                                      style: TextStyle(
-                                          color: sidebarText,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700)),
-                                  SizedBox(height: 2),
-                                  Text('Somente neste dispositivo',
-                                      style: TextStyle(
-                                          color: sidebarMuted, fontSize: 10.5)),
-                                ],
+                      child: InkWell(
+                        key: const Key('sidebar-profile'),
+                        onTap: () => menu.isOpen ? menu.close() : menu.open(),
+                        borderRadius: BorderRadius.circular(13),
+                        child: Padding(
+                          padding:
+                              EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 13,
+                                backgroundColor: dark
+                                    ? const Color(0xFF3B473F)
+                                    : const Color(0xFFD8D9E5),
+                                backgroundImage: profilePhotoPath != null &&
+                                        File(profilePhotoPath!).existsSync()
+                                    ? FileImage(File(profilePhotoPath!))
+                                    : null,
+                                child: profilePhotoPath == null ||
+                                        !File(profilePhotoPath!).existsSync()
+                                    ? Icon(Icons.person_outline_rounded,
+                                        size: 16, color: sidebarText)
+                                    : null,
                               ),
-                            ),
-                            Icon(Icons.chevron_right_rounded,
-                                color: sidebarMuted, size: 17),
-                          ],
+                              SizedBox(width: 9),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                        profileName.isEmpty
+                                            ? 'Perfil local'
+                                            : profileName,
+                                        style: TextStyle(
+                                            color: sidebarText,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700)),
+                                    SizedBox(height: 2),
+                                    Text('Somente neste dispositivo',
+                                        style: TextStyle(
+                                            color: sidebarMuted,
+                                            fontSize: 10.5)),
+                                  ],
+                                ),
+                              ),
+                              Icon(Icons.unfold_more_rounded,
+                                  color: sidebarMuted, size: 17),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -1508,15 +1608,12 @@ class _Sidebar extends StatelessWidget {
 
   Widget _section(BuildContext context, List<int> indices) => Column(
         children: indices.map((index) {
-          final dark = Theme.of(context).brightness == Brightness.dark;
-          final sidebarText =
-              dark ? const Color(0xFFF7F3EE) : const Color(0xFF292832);
-          final sidebarMuted =
-              dark ? const Color(0xFFA9A6AD) : const Color(0xFF747382);
-          final activeBackground =
-              dark ? const Color(0xFF3A250D) : const Color(0xFFE7E6FF);
-          final activeText =
-              dark ? const Color(0xFFFFD7A1) : const Color(0xFF3B3272);
+          final scheme = Theme.of(context).colorScheme;
+          final sidebarText = scheme.onSurface;
+          final sidebarMuted = scheme.onSurfaceVariant;
+          // Item ativo em pílula neutra; a cor de destaque fica só no traço.
+          final activeBackground = scheme.surfaceContainerHighest;
+          final activeText = scheme.onSurface;
           final page = pages[index];
           final active = selected == index;
           return Padding(
@@ -1525,10 +1622,13 @@ class _Sidebar extends StatelessWidget {
               message: collapsed ? page.label : '',
               child: Material(
                 color: active ? activeBackground : Colors.transparent,
-                borderRadius: BorderRadius.circular(12),
+                shape: const StadiumBorder(),
+                animationDuration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 180),
                 child: InkWell(
                   onTap: () => onSelect(index),
-                  borderRadius: BorderRadius.circular(12),
+                  customBorder: const StadiumBorder(),
                   child: SizedBox(
                     height: 36,
                     child: Row(
@@ -1537,9 +1637,13 @@ class _Sidebar extends StatelessWidget {
                           : MainAxisAlignment.start,
                       children: [
                         if (!collapsed) ...[
-                          Container(
+                          AnimatedContainer(
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 260),
+                            curve: Curves.easeOutCubic,
                             width: 3,
-                            height: 18,
+                            height: active ? 18 : 0,
                             decoration: BoxDecoration(
                               color: active
                                   ? Theme.of(context).colorScheme.primary
@@ -1552,9 +1656,7 @@ class _Sidebar extends StatelessWidget {
                         OrganizaIcon(
                           page.icon,
                           size: 19,
-                          color: active
-                              ? Theme.of(context).colorScheme.primary
-                              : sidebarMuted,
+                          color: active ? sidebarText : sidebarMuted,
                         ),
                         if (!collapsed) ...[
                           const SizedBox(width: 12),
@@ -1588,6 +1690,9 @@ class _TopBar extends StatelessWidget {
     required this.hideValues,
     required this.onSearch,
     required this.onToggleValues,
+    required this.themePreference,
+    required this.alerts,
+    required this.onOpenAlert,
     required this.onThemeChanged,
     required this.isFullscreen,
     required this.onToggleFullscreen,
@@ -1597,7 +1702,10 @@ class _TopBar extends StatelessWidget {
   final bool hideValues;
   final VoidCallback onSearch;
   final VoidCallback onToggleValues;
-  final ValueChanged<ThemeMode> onThemeChanged;
+  final String themePreference;
+  final List<FinanceAlert> alerts;
+  final ValueChanged<FinanceAlert> onOpenAlert;
+  final ValueChanged<String> onThemeChanged;
   final bool isFullscreen;
   final VoidCallback onToggleFullscreen;
 
@@ -1638,6 +1746,11 @@ class _TopBar extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
+            NotificationBell(
+              alerts: alerts,
+              hideValues: hideValues,
+              onOpen: onOpenAlert,
+            ),
             IconButton(
               onPressed: onToggleValues,
               tooltip: hideValues ? 'Mostrar valores' : 'Ocultar valores',
@@ -1652,15 +1765,10 @@ class _TopBar extends StatelessWidget {
                   ? Icons.fullscreen_exit_rounded
                   : Icons.fullscreen_rounded),
             ),
-            PopupMenuButton<ThemeMode>(
-              tooltip: 'Tema',
-              icon: const Icon(Icons.brightness_6_outlined),
-              onSelected: onThemeChanged,
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: ThemeMode.system, child: Text('Sistema')),
-                PopupMenuItem(value: ThemeMode.light, child: Text('Claro')),
-                PopupMenuItem(value: ThemeMode.dark, child: Text('Escuro')),
-              ],
+            const SizedBox(width: 8),
+            ThemeSwitcher(
+              selected: themePreference,
+              onChanged: onThemeChanged,
             ),
           ],
         ),

@@ -69,7 +69,7 @@ void main() {
       createdAt: now,
     ));
 
-    expect(database.schemaVersion, 16);
+    expect(database.schemaVersion, 18);
     expect(database.loadAccounts().single.name, 'Principal');
     expect(
         database.loadAccounts().single.institution, AccountInstitution.generic);
@@ -121,7 +121,7 @@ void main() {
     final database = AppDatabase.openInMemoryFromVersion15ForTest();
     addTearDown(database.close);
 
-    expect(database.schemaVersion, 16);
+    expect(database.schemaVersion, 18);
     expect(database.loadCardPurchases().single.description, 'Notebook');
     expect(database.loadCardPurchases().single.paidInstallments, isEmpty);
     database.setCardPurchaseInstallmentsPaid(
@@ -130,5 +130,107 @@ void main() {
       DateTime(2026, 10, 28),
     );
     expect(database.loadCardPurchases().single.paidInstallments, {2});
+  });
+
+  test('migração 17 cria pagamentos de fatura únicos por ciclo', () {
+    final legacy = AppDatabase.openInMemoryFromVersion15ForTest();
+    addTearDown(legacy.close);
+    expect(legacy.schemaVersion, 18);
+    expect(legacy.loadCardInvoicePayments(), isEmpty);
+
+    final database = AppDatabase.openInMemory();
+    addTearDown(database.close);
+    database.insertAccount(Account(
+      id: 'account-pay',
+      name: 'Conta',
+      openingBalanceInCents: 100000,
+      createdAt: DateTime(2026, 10, 1),
+    ));
+    database.insertCreditCard(CreditCard(
+      id: 'card-pay',
+      name: 'Cartão',
+      brand: CardBrand.visa,
+      lastFour: '4242',
+      limitInCents: 500000,
+      closingDay: 10,
+      dueDay: 17,
+      colorValue: 0xFF245943,
+      createdAt: DateTime(2026, 10, 1),
+    ));
+    final purchase = (cardId: 'card-pay');
+    final payment = CardInvoicePayment(
+      id: 'pay-1',
+      cardId: purchase.cardId,
+      cycleClosingOn: DateTime(2026, 10, 10),
+      amountInCents: 5000,
+      accountId: 'account-pay',
+      transactionId: 'tx-1',
+      paidOn: DateTime(2026, 10, 15),
+      createdAt: DateTime(2026, 10, 15),
+    );
+    database.insertCardInvoicePayment(payment);
+    final loaded = database.loadCardInvoicePayments().single;
+    expect(loaded.cycleClosingOn, DateTime(2026, 10, 10));
+    expect(loaded.amountInCents, 5000);
+    expect(
+      () => database.insertCardInvoicePayment(CardInvoicePayment(
+        id: 'pay-2',
+        cardId: purchase.cardId,
+        cycleClosingOn: DateTime(2026, 10, 10),
+        amountInCents: 5000,
+        accountId: 'account-pay',
+        transactionId: 'tx-2',
+        paidOn: DateTime(2026, 10, 16),
+        createdAt: DateTime(2026, 10, 16),
+      )),
+      throwsA(anything),
+    );
+    database.deleteCardInvoicePayment('pay-1');
+    expect(database.loadCardInvoicePayments(), isEmpty);
+  });
+
+  test('migração 18 adiciona ícones a categorias e assinaturas', () {
+    final legacy = AppDatabase.openInMemoryFromVersion15ForTest();
+    addTearDown(legacy.close);
+    expect(legacy.schemaVersion, 18);
+
+    final database = AppDatabase.openInMemory();
+    addTearDown(database.close);
+    final category = database.loadFinanceCategories().first;
+    expect(category.iconKey, isNull);
+    expect(category.customIconPath, isNull);
+    database.updateFinanceCategoryIcon(category.id, 'pets', null);
+    expect(
+      database
+          .loadFinanceCategories()
+          .firstWhere((c) => c.id == category.id)
+          .iconKey,
+      'pets',
+    );
+
+    database.insertSubscription(Subscription(
+      id: 'sub-1',
+      name: 'Netflix',
+      amountInCents: 5590,
+      billingDay: 12,
+      category: 'Lazer',
+      createdAt: DateTime(2026, 10, 1),
+      iconKey: 'netflix',
+    ));
+    final loaded = database.loadSubscriptions().single;
+    expect(loaded.iconKey, 'netflix');
+    expect(loaded.customIconPath, isNull);
+    database.updateSubscription(Subscription(
+      id: 'sub-1',
+      name: 'Netflix',
+      amountInCents: 5590,
+      billingDay: 12,
+      category: 'Lazer',
+      createdAt: DateTime(2026, 10, 1),
+      customIconPath: 'C:/x/icone.png',
+    ));
+    expect(database.loadSubscriptions().single.iconKey, isNull);
+    expect(
+        database.loadSubscriptions().single.customIconPath, 'C:/x/icone.png');
   });
 }

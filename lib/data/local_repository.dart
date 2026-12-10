@@ -51,6 +51,9 @@ class LocalRepository {
       );
   void updateSubscription(Subscription item) =>
       _database.updateSubscription(item);
+  void updateFinanceCategoryIcon(
+          String id, String? iconKey, String? customIconPath) =>
+      _database.updateFinanceCategoryIcon(id, iconKey, customIconPath);
   void setSubscriptionActive(String id, bool active) =>
       _database.setSubscriptionActive(id, active);
   SalaryAllocation loadSalaryAllocation() => _database.loadSalaryAllocation();
@@ -90,6 +93,17 @@ class LocalRepository {
         paidInstallments,
         paidOn,
       );
+  List<CardInvoicePayment> loadCardInvoicePayments() =>
+      _database.loadCardInvoicePayments();
+  void insertCardInvoicePayment(CardInvoicePayment item) =>
+      _database.insertCardInvoicePayment(item);
+  void deleteCardInvoicePayment(String id) =>
+      _database.deleteCardInvoicePayment(id);
+  void addCardInstallmentPayments(
+          Map<String, int> installments, DateTime paidOn) =>
+      _database.addCardInstallmentPayments(installments, paidOn);
+  void removeCardInstallmentPayments(Map<String, int> installments) =>
+      _database.removeCardInstallmentPayments(installments);
   void insertInvestment(InvestmentPosition item) =>
       _database.insertInvestment(item);
   void updateInvestment(InvestmentPosition item) =>

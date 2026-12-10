@@ -141,4 +141,75 @@ void main() {
     expect(result.paid, 0);
     expect(result.remaining, 3);
   });
+
+  group('pagamento de fatura', () {
+    CardPurchase installmentPurchase(
+            String id, DateTime date, int cents, int installments,
+            {Set<int> paid = const {}}) =>
+        CardPurchase(
+          id: id,
+          cardId: card.id,
+          description: id,
+          amountInCents: cents,
+          purchasedOn: date,
+          installments: installments,
+          createdAt: date,
+          paidInstallments: paid,
+        );
+
+    test('fatura não paga exclui parcelas já marcadas', () {
+      final purchases = [
+        installmentPurchase('a', DateTime(2026, 9, 2), 30000, 3),
+        installmentPurchase('b', DateTime(2026, 9, 3), 5000, 1, paid: {1}),
+      ];
+      expect(
+        CreditCardRules.unpaidInvoiceTotal(
+            card, purchases, DateTime(2026, 9, 10)),
+        10000,
+      );
+      expect(
+        CreditCardRules.invoiceInstallments(
+            card, purchases, DateTime(2026, 10, 10)),
+        {'a': 2},
+      );
+    });
+
+    test('fatura mais antiga não paga vem antes do ciclo atual', () {
+      final purchases = [
+        installmentPurchase('a', DateTime(2026, 9, 2), 30000, 3),
+      ];
+      expect(
+        CreditCardRules.oldestUnpaidInvoiceClosing(
+            card, purchases, DateTime(2026, 10, 5)),
+        DateTime(2026, 9, 10),
+      );
+      final paidFirst = [
+        installmentPurchase('a', DateTime(2026, 9, 2), 30000, 3, paid: {1}),
+      ];
+      expect(
+        CreditCardRules.oldestUnpaidInvoiceClosing(
+            card, paidFirst, DateTime(2026, 10, 5)),
+        DateTime(2026, 10, 10),
+      );
+      final allPaid = [
+        installmentPurchase('a', DateTime(2026, 9, 2), 30000, 3,
+            paid: {1, 2, 3}),
+      ];
+      expect(
+        CreditCardRules.oldestUnpaidInvoiceClosing(
+            card, allPaid, DateTime(2026, 10, 5)),
+        isNull,
+      );
+    });
+
+    test('parcelas pagas liberam o limite', () {
+      final open = [installmentPurchase('a', DateTime(2026, 9, 2), 30000, 3)];
+      final paid = [
+        installmentPurchase('a', DateTime(2026, 9, 2), 30000, 3, paid: {1}),
+      ];
+      final reference = DateTime(2026, 9, 5);
+      expect(CreditCardRules.availableLimit(card, open, reference), 470000);
+      expect(CreditCardRules.availableLimit(card, paid, reference), 480000);
+    });
+  });
 }

@@ -1,12 +1,13 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 
 import '../application/organiza_store.dart';
 import '../domain/financial_rules.dart';
 import '../domain/investment_rules.dart';
 import '../domain/models.dart';
+import 'bank_widgets.dart';
+import 'investment_hologram.dart';
 import 'shared_widgets.dart';
 
 String _percent(double rate, {int decimals = 2}) =>
@@ -80,7 +81,8 @@ class InvestmentsPage extends StatelessWidget {
                 positive: positive,
                 hideValues: hideValues,
               );
-              final allocation = _AllocationPanel(positions: positions);
+              final allocation = _AllocationPanel(
+                  positions: positions, hideValues: hideValues);
               if (constraints.maxWidth < 600) return summary;
               if (constraints.maxWidth < 920) {
                 return Column(
@@ -101,11 +103,18 @@ class InvestmentsPage extends StatelessWidget {
             },
           ),
           const SizedBox(height: 14),
-          _InvestmentTelemetry(
+          _HologramPanel(
+            positions: positions,
+            mode: store.investmentViewPreference,
+            onModeChanged: store.saveInvestmentViewPreference,
+          ),
+          const SizedBox(height: 14),
+          _PortfolioHighlights(
             positions: positions,
             current: current,
             profit: profit,
             rate: rate,
+            today: store.clock.now(),
             hideValues: hideValues,
           ),
           const SizedBox(height: 14),
@@ -117,7 +126,7 @@ class InvestmentsPage extends StatelessWidget {
           ),
           if (MediaQuery.sizeOf(context).width < 600) ...[
             const SizedBox(height: 14),
-            _AllocationPanel(positions: positions),
+            _AllocationPanel(positions: positions, hideValues: hideValues),
           ],
           if (positions
               .any((item) => item.type == InvestmentType.fixedIncome)) ...[
@@ -135,12 +144,95 @@ class InvestmentsPage extends StatelessWidget {
   }
 }
 
-class _InvestmentTelemetry extends StatefulWidget {
-  const _InvestmentTelemetry({
+class _HologramPanel extends StatelessWidget {
+  const _HologramPanel({
+    required this.positions,
+    required this.mode,
+    required this.onModeChanged,
+  });
+
+  final List<InvestmentPosition> positions;
+  final String mode;
+  final ValueChanged<String> onModeChanged;
+
+  static Color _classColor(InvestmentType type) => switch (type) {
+        InvestmentType.fixedIncome => const Color(0xFF3DD68C),
+        InvestmentType.stock => const Color(0xFF7C6CF0),
+        InvestmentType.fund => const Color(0xFF4CB4E8),
+        InvestmentType.etf => const Color(0xFFE0367A),
+        InvestmentType.crypto => const Color(0xFFF5A524),
+        _ => const Color(0xFFF0506E),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final index = holoModes.indexWhere((item) => item.$1 == mode);
+    final types = {for (final p in positions) p.type};
+    return Panel(
+      title: 'Holograma da carteira',
+      subtitle: 'Altura = valor atual · profundidade = rentabilidade · '
+          'arraste para girar',
+      trailing: ExpandedTabs(
+        key: const Key('hologram-modes'),
+        tabs: const [
+          ExpandedTab(Icons.bubble_chart_outlined, 'Bolhas'),
+          ExpandedTab(Icons.push_pin_outlined, 'Pinos'),
+          ExpandedTab(Icons.waves_rounded, 'Ondas'),
+        ],
+        selected: index < 0 ? 0 : index,
+        onSelected: (value) => onModeChanged(holoModes[value].$1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InvestmentHologram(
+            mode: mode,
+            points: [
+              for (final position in positions)
+                HoloPoint(
+                  label: position.name,
+                  investedInCents: position.investedAmountInCents,
+                  currentInCents: position.currentValueInCents,
+                  color: _classColor(position.type),
+                ),
+            ],
+          ),
+          if (mode == 'bubbles') ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 14,
+              runSpacing: 6,
+              children: [
+                for (final type in types)
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: _classColor(type),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(investmentTypeName(type),
+                        style: Theme.of(context).textTheme.bodySmall),
+                  ]),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _PortfolioHighlights extends StatelessWidget {
+  const _PortfolioHighlights({
     required this.positions,
     required this.current,
     required this.profit,
     required this.rate,
+    required this.today,
     required this.hideValues,
   });
 
@@ -148,368 +240,80 @@ class _InvestmentTelemetry extends StatefulWidget {
   final int current;
   final int profit;
   final double rate;
+  final DateTime today;
   final bool hideValues;
 
   @override
-  State<_InvestmentTelemetry> createState() => _InvestmentTelemetryState();
-}
-
-class _InvestmentTelemetryState extends State<_InvestmentTelemetry>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _motion;
-  var _animationsDisabled = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _motion = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1600),
-    );
-    if (kReleaseMode) {
-      _motion.repeat();
-    } else {
-      _motion.forward();
-    }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final disabled = MediaQuery.disableAnimationsOf(context);
-    if (disabled != _animationsDisabled) {
-      _animationsDisabled = disabled;
-      if (disabled) {
-        _motion.stop(canceled: false);
-      } else if (kReleaseMode) {
-        _motion.repeat();
-      } else {
-        _motion.forward();
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _motion.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final values = _chartValues();
-    final load = (70 + widget.positions.length * 4 + widget.rate * 100)
-        .round()
-        .clamp(0, 99);
-    final response =
-        (0.002 + widget.positions.length * .0003).toStringAsFixed(3);
-    final phase = _animationsDisabled ? .45 : _motion.value;
+    final scheme = Theme.of(context).colorScheme;
+    final largest = positions.reduce(
+        (a, b) => b.currentValueInCents > a.currentValueInCents ? b : a);
+    final share = current <= 0 ? 0.0 : largest.currentValueInCents / current;
+    final day = DateTime(today.year, today.month, today.day);
+    final upcoming = positions
+        .where((item) =>
+            item.maturityDate != null && !item.maturityDate!.isBefore(day))
+        .toList()
+      ..sort((a, b) => a.maturityDate!.compareTo(b.maturityDate!));
+    final next = upcoming.isEmpty ? null : upcoming.first;
+    final positive = profit >= 0;
+    final tiles = [
+      KpiTile(
+        icon: Icons.workspace_premium_outlined,
+        label: 'Maior posição',
+        value: largest.currentValueInCents,
+        format: FinancialRules.formatBrl,
+        color: scheme.primary,
+        caption: '${largest.name} · ${(share * 100).round()}% da carteira',
+        hideValues: hideValues,
+      ),
+      KpiTile(
+        icon:
+            positive ? Icons.trending_up_rounded : Icons.trending_down_rounded,
+        label: 'Resultado',
+        value: profit,
+        format: (value) => FinancialRules.formatBrl(value, signed: true),
+        color: positive ? const Color(0xFF3DD68C) : const Color(0xFFF0506E),
+        caption: hideValues
+            ? 'variação acumulada simples'
+            : '${positive ? '+' : ''}${_percent(rate, decimals: 1)}% sobre o aplicado',
+        hideValues: hideValues,
+      ),
+      next == null
+          ? KpiTile(
+              icon: Icons.layers_outlined,
+              label: 'Posições',
+              value: positions.length,
+              format: (value) => value == 1 ? '1 ativo' : '$value ativos',
+              color: const Color(0xFF4CB4E8),
+              caption: 'Nenhum vencimento futuro informado',
+            )
+          : KpiTile(
+              icon: Icons.event_outlined,
+              label: 'Próximo vencimento',
+              value: next.currentValueInCents,
+              format: FinancialRules.formatBrl,
+              color: const Color(0xFFF5A524),
+              caption: '${next.name} · ${shortDate(next.maturityDate!)}',
+              hideValues: hideValues,
+            ),
+    ];
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final cardWidth = width > 980
-            ? (width - 24) / 3
-            : width > 620
-                ? (width - 12) / 2
-                : width;
+        final columns = width > 820 ? 3 : (width > 520 ? 2 : 1);
+        final tileWidth = (width - (columns - 1) * 12) / columns;
         return Wrap(
+          key: const Key('investment-highlights'),
           spacing: 12,
           runSpacing: 12,
           children: [
-            SizedBox(
-              width: cardWidth,
-              child: _TelemetryCard(
-                label: 'LIVE FLOW',
-                title: 'Carga da carteira',
-                value: '$load%',
-                accent: const Color(0xFF27D7A0),
-                icon: Icons.monitor_heart_outlined,
-                child: CustomPaint(
-                  painter: _TelemetryLinePainter(
-                    values: values,
-                    progress: phase,
-                    color: const Color(0xFF27D7A0),
-                  ),
-                  child: const SizedBox(height: 92),
-                ),
-              ),
-            ),
-            SizedBox(
-              width: cardWidth,
-              child: _TelemetryCard(
-                label: 'NÚCLEO SINTÉTICO',
-                title: 'Pulso do patrimônio',
-                value: widget.hideValues
-                    ? '••••••'
-                    : FinancialRules.formatBrl(widget.current),
-                accent: const Color(0xFF8AA8FF),
-                icon: Icons.blur_on_rounded,
-                child: CustomPaint(
-                  painter: _SyntheticCorePainter(
-                    phase: phase,
-                    color: const Color(0xFF9BAEFF),
-                  ),
-                  child: const SizedBox(height: 92),
-                ),
-              ),
-            ),
-            SizedBox(
-              width: cardWidth,
-              child: _TelemetryCard(
-                label: 'LATENT RESPONSE',
-                title: 'Resposta do mercado',
-                value: '${widget.hideValues ? '••••••' : response} ms',
-                accent: const Color(0xFFFF4164),
-                icon: Icons.hub_outlined,
-                child: CustomPaint(
-                  painter: _TelemetryBarsPainter(
-                    values: values,
-                    progress: phase,
-                    color: const Color(0xFFFF4164),
-                  ),
-                  child: const SizedBox(height: 92),
-                ),
-              ),
-            ),
+            for (final tile in tiles) SizedBox(width: tileWidth, child: tile),
           ],
         );
       },
     );
   }
-
-  List<double> _chartValues() {
-    final values = <double>[];
-    final positions = widget.positions;
-    for (var index = 0; index < 7; index++) {
-      if (positions.isEmpty) {
-        values.add(.35 + index * .04);
-      } else {
-        final item = positions[index % positions.length];
-        final base = item.currentValueInCents == 0
-            ? .2
-            : item.currentValueInCents /
-                math.max(widget.current.abs(), item.currentValueInCents);
-        values.add(
-            (.22 + base * .58 + (index.isEven ? .03 : -.02)).clamp(.16, .92));
-      }
-    }
-    return values;
-  }
-}
-
-class _TelemetryCard extends StatelessWidget {
-  const _TelemetryCard({
-    required this.label,
-    required this.title,
-    required this.value,
-    required this.accent,
-    required this.icon,
-    required this.child,
-  });
-
-  final String label;
-  final String title;
-  final String value;
-  final Color accent;
-  final IconData icon;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final border = Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xFF252A32)
-        : const Color(0xFFDBDDE6);
-    return Container(
-      height: 218,
-      padding: const EdgeInsets.fromLTRB(18, 17, 18, 14),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0B0D12),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: border),
-        boxShadow: [
-          BoxShadow(
-            color: accent.withValues(alpha: .07),
-            blurRadius: 22,
-            spreadRadius: 1,
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 17, color: accent),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: accent,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.15,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.end,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -.4,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            title,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Expanded(child: child),
-        ],
-      ),
-    );
-  }
-}
-
-class _TelemetryLinePainter extends CustomPainter {
-  const _TelemetryLinePainter({
-    required this.values,
-    required this.progress,
-    required this.color,
-  });
-
-  final List<double> values;
-  final double progress;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (values.isEmpty) return;
-    final path = Path();
-    final fill = Path()..moveTo(0, size.height);
-    for (var index = 0; index < values.length; index++) {
-      final x = index / (values.length - 1) * size.width;
-      final wave = math.sin(progress * math.pi * 2 + index * .8) * 3;
-      final y = size.height - values[index] * size.height * .72 + wave;
-      if (index == 0) {
-        path.moveTo(x, y);
-        fill.lineTo(x, y);
-      } else {
-        final previousX = (index - 1) / (values.length - 1) * size.width;
-        final previousY = size.height -
-            values[index - 1] * size.height * .72 +
-            math.sin(progress * math.pi * 2 + (index - 1) * .8) * 3;
-        final controlX = (previousX + x) / 2;
-        path.cubicTo(controlX, previousY, controlX, y, x, y);
-        fill.cubicTo(controlX, previousY, controlX, y, x, y);
-      }
-    }
-    fill.lineTo(size.width, size.height);
-    fill.close();
-    canvas.drawPath(
-      fill,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [color.withValues(alpha: .34), color.withValues(alpha: .02)],
-        ).createShader(Offset.zero & size),
-    );
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.4
-        ..strokeCap = StrokeCap.round,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _TelemetryLinePainter oldDelegate) =>
-      oldDelegate.progress != progress || oldDelegate.values != values;
-}
-
-class _TelemetryBarsPainter extends CustomPainter {
-  const _TelemetryBarsPainter({
-    required this.values,
-    required this.progress,
-    required this.color,
-  });
-
-  final List<double> values;
-  final double progress;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final count = values.length;
-    final gap = size.width / (count * 2.2);
-    final barWidth = gap * .9;
-    final pulse = .86 + math.sin(progress * math.pi * 2) * .08;
-    for (var index = 0; index < count; index++) {
-      final height = values[index] * size.height * pulse;
-      final x = gap + index * (barWidth + gap);
-      final rect = RRect.fromRectAndRadius(
-        Rect.fromLTWH(x, size.height - height, barWidth, height),
-        const Radius.circular(4),
-      );
-      canvas.drawRRect(rect, Paint()..color = color);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _TelemetryBarsPainter oldDelegate) =>
-      oldDelegate.progress != progress || oldDelegate.values != values;
-}
-
-class _SyntheticCorePainter extends CustomPainter {
-  const _SyntheticCorePainter({required this.phase, required this.color});
-
-  final double phase;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final paint = Paint()..style = PaintingStyle.fill;
-    for (var index = 0; index < 150; index++) {
-      final t = index / 149;
-      final y = size.height * (.06 + t * .88);
-      final wave = math.sin(t * math.pi * 4 + phase * math.pi * 2) *
-          (size.width * (.13 + t * .06));
-      final x = center.dx + wave;
-      final radius = .7 + math.sin(t * math.pi) * 1.7;
-      final opacity = (.14 + math.sin(t * math.pi) * .56).clamp(.08, .7);
-      paint.color = color.withValues(alpha: opacity);
-      canvas.drawCircle(Offset(x, y), radius, paint);
-      if (index % 6 == 0) {
-        paint.color = Colors.white.withValues(alpha: opacity * .35);
-        canvas.drawCircle(Offset(x - wave * .18, y), radius * .55, paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _SyntheticCorePainter oldDelegate) =>
-      oldDelegate.phase != phase;
 }
 
 class _PortfolioSummary extends StatelessWidget {
@@ -556,7 +360,7 @@ class _PortfolioSummary extends StatelessWidget {
                       ? '••••••'
                       : '${positive ? '+' : ''}${_percent(rate, decimals: 1)}%',
                   style: TextStyle(
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                     color: positive
                         ? const Color(0xFF258A5A)
                         : const Color(0xFFC94D4D),
@@ -621,12 +425,23 @@ class _Value extends StatelessWidget {
 }
 
 class _AllocationPanel extends StatelessWidget {
-  const _AllocationPanel({required this.positions});
+  const _AllocationPanel({required this.positions, required this.hideValues});
 
   final List<InvestmentPosition> positions;
+  final bool hideValues;
+
+  static const _colors = [
+    Color(0xFF7C6CF0),
+    Color(0xFF3DD68C),
+    Color(0xFFF5A524),
+    Color(0xFF4CB4E8),
+    Color(0xFFF0506E),
+    Color(0xFF9D9DA6),
+  ];
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final totals = <InvestmentType, int>{};
     for (final position in positions) {
       totals.update(
@@ -636,35 +451,43 @@ class _AllocationPanel extends StatelessWidget {
     final entries = totals.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     final total = totals.values.fold(0, (sum, value) => sum + value);
-    final colors = [
-      Theme.of(context).colorScheme.primary,
-      const Color(0xFF258A5A),
-      const Color(0xFF5865D8),
-      const Color(0xFFB77A22),
-      const Color(0xFF7C5AA6),
-      const Color(0xFF6B7280),
-    ];
     return Panel(
       title: 'Alocação por classe',
       subtitle: 'Diversificação da carteira',
       child: Row(children: [
-        TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: 1),
-          duration: const Duration(milliseconds: 850),
-          curve: Curves.easeOutCubic,
-          builder: (_, progress, __) => SizedBox(
-            width: 104,
-            height: 104,
-            child: CustomPaint(
-              painter: _AllocationPainter(
-                values: entries.map((item) => item.value).toList(),
-                colors: colors,
-                progress: progress,
+        DonutWithCenter(
+          key: const Key('allocation-donut'),
+          size: 128,
+          thickness: 14,
+          segments: [
+            for (var index = 0; index < entries.length; index++)
+              (
+                math.max(0, entries[index].value).toDouble(),
+                _colors[index % _colors.length],
               ),
-              child: const Center(
-                child: Icon(Icons.pie_chart_outline_rounded, size: 20),
+          ],
+          center: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Total', style: theme.textTheme.bodySmall),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    hideValues ? '••••••' : FinancialRules.formatBrl(total),
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
               ),
-            ),
+              Text(
+                entries.length == 1 ? '1 classe' : '${entries.length} classes',
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
           ),
         ),
         const SizedBox(width: 18),
@@ -672,7 +495,7 @@ class _AllocationPanel extends StatelessWidget {
           child: Column(
             children: List.generate(entries.length, (index) {
               final entry = entries[index];
-              final share = total == 0 ? 0 : entry.value / total;
+              final share = total <= 0 ? 0 : entry.value / total;
               return Padding(
                 padding: const EdgeInsets.only(bottom: 9),
                 child: Row(children: [
@@ -680,7 +503,7 @@ class _AllocationPanel extends StatelessWidget {
                     width: 8,
                     height: 8,
                     decoration: BoxDecoration(
-                      color: colors[index % colors.length],
+                      color: _colors[index % _colors.length],
                       shape: BoxShape.circle,
                     ),
                   ),
@@ -694,8 +517,8 @@ class _AllocationPanel extends StatelessWidget {
                   Text('${(share * 100).round()}%',
                       style: TextStyle(
                           fontSize: 12,
-                          color:
-                              Theme.of(context).colorScheme.onSurfaceVariant)),
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: theme.colorScheme.onSurfaceVariant)),
                 ]),
               );
             }),
@@ -704,36 +527,6 @@ class _AllocationPanel extends StatelessWidget {
       ]),
     );
   }
-}
-
-class _AllocationPainter extends CustomPainter {
-  const _AllocationPainter(
-      {required this.values, required this.colors, required this.progress});
-
-  final List<int> values;
-  final List<Color> colors;
-  final double progress;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final total = math.max(1, values.fold(0, (sum, value) => sum + value));
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 13
-      ..strokeCap = StrokeCap.butt;
-    var start = -math.pi / 2;
-    for (var index = 0; index < values.length; index++) {
-      final sweep = values[index] / total * math.pi * 2 * progress;
-      paint.color = colors[index % colors.length];
-      canvas.drawArc(rect.deflate(10), start, sweep - .025, false, paint);
-      start += sweep;
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _AllocationPainter oldDelegate) =>
-      oldDelegate.progress != progress || oldDelegate.values != values;
 }
 
 class _PositionsPanel extends StatelessWidget {
@@ -934,7 +727,10 @@ class _FixedIncomePanel extends StatelessWidget {
     return Panel(
       title: 'Renda fixa',
       subtitle: 'Tipos, emissores e próximos vencimentos',
-      trailing: StatusPill(label: '${positions.length} posições'),
+      trailing: StatusPill(
+          label: positions.length == 1
+              ? '1 posição'
+              : '${positions.length} posições'),
       child: Column(
         children: sorted.map((position) {
           final maturity = position.maturityDate;
