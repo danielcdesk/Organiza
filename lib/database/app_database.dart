@@ -225,6 +225,68 @@ class AppDatabase {
     }
   }
 
+  /// Tabelas apagadas por [resetFinancialData], das dependentes para as
+  /// principais, para respeitar as chaves estrangeiras.
+  static const _financialTables = <String>[
+    'card_invoice_payments',
+    'card_installment_payments',
+    'card_purchases',
+    'credit_cards',
+    'salary_schedules',
+    'transactions',
+    'investments',
+    'budgets',
+    'subscriptions',
+    'financial_goals',
+    'shopping_items',
+    'tasks',
+    'accounts',
+    'finance_subcategories',
+    'finance_categories',
+    'goal_categories',
+  ];
+
+  /// Preferências que guardam dados financeiros (renda e divisões da renda).
+  static const _financialPreferenceKeys = <String>[
+    'profile_income_cents',
+    'salary_allocation_buckets',
+  ];
+
+  static const _defaultGoalCategories = <String>[
+    'Reserva',
+    'Casa',
+    'Viagem',
+    'Estudos',
+    'Veículo',
+    'Outros',
+  ];
+
+  /// Apaga os dados financeiros e devolve categorias e divisões ao padrão de
+  /// uma instalação nova. Perfil (nome e foto), pet e preferências visuais
+  /// ficam intactos. Tudo acontece numa única transação.
+  void resetFinancialData() {
+    transaction(() {
+      for (final table in _financialTables) {
+        _database.execute('DELETE FROM "$table"');
+      }
+      for (final key in _financialPreferenceKeys) {
+        _database.execute('DELETE FROM app_settings WHERE key = ?', [key]);
+      }
+      _database.execute('''INSERT OR REPLACE INTO salary_allocation(
+          id, essentials_percent, goals_percent, free_percent
+        ) VALUES (1, 50, 30, 20)''');
+      _seedDefaultGoalCategories();
+      _seedDefaultCategories();
+    });
+  }
+
+  void _seedDefaultGoalCategories() {
+    for (final name in _defaultGoalCategories) {
+      _database.execute(
+          'INSERT OR IGNORE INTO goal_categories(name) VALUES (?)', [name]);
+    }
+  }
+
   List<Map<String, Object?>> _rows(String table) => _database
       .select('SELECT * FROM "$table"')
       .map((row) => <String, Object?>{
@@ -461,9 +523,8 @@ class AppDatabase {
         CREATE TABLE app_settings (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
         ALTER TABLE financial_goals ADD COLUMN category TEXT NOT NULL DEFAULT 'Reserva';
         CREATE TABLE goal_categories (name TEXT PRIMARY KEY NOT NULL);
-        INSERT INTO goal_categories(name) VALUES
-          ('Reserva'), ('Casa'), ('Viagem'), ('Estudos'), ('Veículo'), ('Outros');
       ''');
+      _seedDefaultGoalCategories();
       _seedDefaultCategories();
       _database.execute('PRAGMA user_version = 11');
     }

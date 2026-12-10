@@ -27,6 +27,7 @@ class LocalRepository {
   String? loadPreference(String key) => _database.loadPreference(key);
   void savePreference(String key, String value) =>
       _database.savePreference(key, value);
+  void resetFinancialData() => _database.resetFinancialData();
   void saveMobileQuickPages(List<int> pages) =>
       _database.saveMobileQuickPages(pages);
   void insertSalarySchedule(SalarySchedule item) =>

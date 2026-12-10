@@ -26,6 +26,7 @@ import 'reports_page.dart';
 import 'shared_widgets.dart';
 import 'shopping_page.dart';
 import 'profile_setup_page.dart';
+import 'reset_data_dialog.dart';
 import 'welcome_page.dart';
 import 'debug_component_catalog_page.dart';
 import '../services/report_export_service.dart';
@@ -590,6 +591,7 @@ class _OrganizaShellState extends State<OrganizaShell> {
             onEditProfile: _openProfileDialog,
             onExportBackup: _exportEncryptedBackup,
             onRestoreBackup: _restoreEncryptedBackup,
+            onResetFinancialData: _resetFinancialData,
             animationsEnabled: widget.store.animationsEnabled,
             onAnimationsChanged: widget.store.saveAnimationsPreference,
             sidebarTransparent: widget.store.sidebarTransparent,
@@ -1238,6 +1240,23 @@ class _OrganizaShellState extends State<OrganizaShell> {
       if (mounted) _showError('Backup salvo em ${file.path}');
     } on Object catch (error) {
       if (mounted) _showError('Não foi possível criar o backup: $error');
+    }
+  }
+
+  Future<void> _resetFinancialData() async {
+    final password = await showResetFinancialDataDialog(context);
+    if (password == null) return;
+    try {
+      final safetyCopy =
+          await widget.store.resetFinancialDataWithSafetyCopy(password);
+      if (mounted) {
+        _showError('Dados financeiros apagados. Uma cópia do estado anterior '
+            'foi salva em ${safetyCopy.path}.');
+      }
+    } on Object catch (error) {
+      if (mounted) {
+        _showError('Nada foi apagado. Não foi possível concluir: $error');
+      }
     }
   }
 

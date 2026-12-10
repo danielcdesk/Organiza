@@ -172,7 +172,7 @@ O banco persistente fica no diretório privado de suporte da aplicação, separa
 
 - `local_image_service.dart`: seleciona imagem com `file_picker`, aceita extensões de imagem comuns até 10 MB, copia para a pasta privada da aplicação, gera nome UUID e oferece verificação de existência.
 - `report_export_service.dart`: exporta lançamentos para CSV local com separador `;`, BOM UTF-8 compatível com Excel, escape de aspas e filtro opcional por período.
-- `backup_service.dart`: exporta JSON compatível, cria envelopes AES-256-GCM com chave derivada por Argon2id, valida hash/autenticidade e descriptografa antes da restauração transacional. As configurações exibem ações para criar e restaurar o backup; antes da restauração é guardada uma cópia protegida do estado atual.
+- `backup_service.dart`: exporta JSON compatível, cria envelopes AES-256-GCM com chave derivada por Argon2id, valida hash/autenticidade e descriptografa antes da restauração transacional. As configurações exibem ações para criar e restaurar o backup; antes da restauração é guardada uma cópia protegida do estado atual. A ação "Apagar dados financeiros" (`AppDatabase.resetFinancialData`, numa transação) também grava essa cópia protegida antes de limpar as tabelas financeiras; perfil, pet e preferências visuais em `app_settings` são preservados.
 
 ## 5. Modelo de domínio
 
@@ -383,7 +383,7 @@ O fluxo integrado está em `integration_test/first_use_flow_test.dart` e cobre p
 - Não há golden tests para proteger o visual desktop/mobile.
 - Não há benchmark com o volume-alvo de 10.000 transações e 1.000 tarefas.
 - A cobertura de acessibilidade está baseada em semântica pontual e testes de presença; não há auditoria automatizada de contraste, leitor de tela ou navegação por teclado em todas as telas.
-- A documentação histórica de releases ainda pode citar contagens antigas; o código atual está no schema 18 e a suíte atual contém 207 testes (2026-12-09, Organização no estilo novo).
+- A documentação histórica de releases ainda pode citar contagens antigas; o código atual está no schema 18 e a suíte atual contém 214 testes (2026-12-10, apagar dados financeiros).
 
 ## 12. Build, distribuição e organização de artefatos
 

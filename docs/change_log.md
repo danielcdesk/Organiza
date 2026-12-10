@@ -1,5 +1,13 @@
 # Registro de mudanças
 
+## 2026-12-10 — Apagar dados financeiros
+
+- Nova área **"Zona de perigo"** no fim de Configurações, com o botão "Apagar dados financeiros".
+- Apaga contas, lançamentos, cartões e faturas, investimentos, assinaturas, metas, lista de desejos, tarefas, limites, salários programados, a renda do perfil e as divisões da renda. Categorias, categorias de metas e divisões voltam ao padrão de uma instalação nova.
+- Mantém nome e foto do perfil, o pet, o tema, o layout, os atalhos e as demais preferências visuais.
+- Para liberar o botão, é preciso digitar `APAGAR` e escolher uma senha. Antes de apagar, o app salva com essa senha uma cópia protegida do estado atual, que pode ser recuperada em "Restaurar backup". Se a cópia falhar, nada é apagado. A exclusão acontece numa única transação.
+- Imagens já copiadas para a pasta privada (itens e ícones) não são removidas do disco, para que a cópia de segurança continue restaurável.
+
 ## 2026-12-10 — Visão geral sem espaço vazio
 
 - No computador, o "Extrato do mês" agora começa logo abaixo do card do mascote, e "Suas contas" e o calendário seguem logo abaixo da coluna da direita. Antes, o extrato só começava depois do fim da coluna mais alta, deixando um buraco embaixo do mascote. Em telas estreitas a ordem não mudou.
