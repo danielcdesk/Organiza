@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../application/organiza_store.dart';
@@ -19,7 +20,7 @@ class CashFlowWorkspace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final summary = CashFlowSummary(store.transactions, DateTime.now());
+    final summary = CashFlowSummary(store.transactions, clock.now());
     final evolution =
         CashFlowChart(transactions: store.transactions, hideValues: hideValues);
     final agenda = _PendingAgenda(
@@ -527,7 +528,7 @@ class _PendingAgenda extends StatelessWidget {
                 ]))
             : Column(
                 children: summary.pending.take(3).map((item) {
-                final now = DateTime.now();
+                final now = clock.now();
                 final overdue = item.occurredOn
                     .isBefore(DateTime(now.year, now.month, now.day));
                 final account = store.accounts
@@ -645,7 +646,7 @@ class _CashFlowChartState extends State<CashFlowChart> {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
+    final now = clock.now();
     final months =
         List.generate(6, (i) => DateTime(now.year, now.month - 5 + i));
     final incomes = months
@@ -743,7 +744,7 @@ class _CashFlowChartState extends State<CashFlowChart> {
                                                   style: TextStyle(
                                                       fontSize: 11,
                                                       fontWeight: active
-                                                          ? FontWeight.w800
+                                                          ? FontWeight.w600
                                                           : FontWeight.w500)),
                                             ])),
                                   )),
@@ -844,7 +845,7 @@ class BudgetWatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
+    final now = clock.now();
     final budgets = store.budgets
         .where((b) =>
             b.year == now.year && b.month == now.month && b.limitInCents > 0)

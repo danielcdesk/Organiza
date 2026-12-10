@@ -109,7 +109,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
               style: TextStyle(
                 color: scheme.primary,
                 fontSize: 13,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w600,
                 letterSpacing: 1.8,
               ),
             ),
@@ -189,7 +189,7 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
                   '1 / 1',
                   style: TextStyle(
                     color: scheme.primary,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                     fontSize: 12,
                   ),
                 ),

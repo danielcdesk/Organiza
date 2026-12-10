@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../data/local_repository.dart';
+import '../domain/credit_card_rules.dart';
 import '../domain/financial_rules.dart';
 import '../domain/models.dart';
 import '../services/backup_service.dart';
@@ -39,6 +40,7 @@ class OrganizaStore extends ChangeNotifier {
   List<ShoppingItem> shoppingItems = [];
   List<CreditCard> creditCards = [];
   List<CardPurchase> cardPurchases = [];
+  List<CardInvoicePayment> cardInvoicePayments = [];
   List<InvestmentPosition> investments = [];
   List<Budget> budgets = [];
   List<Subscription> subscriptions = [];
@@ -50,7 +52,15 @@ class OrganizaStore extends ChangeNotifier {
   List<int> mobileQuickPages = [0, 1, 6, 8];
   SalaryAllocation salaryAllocation = SalaryAllocation.defaults;
   List<SalaryAllocationBucket> salaryAllocationBuckets = [];
-  String get themePreference => _repository.loadPreference('theme') ?? 'dark';
+
+  /// Tema salvo: `dark` (Grafite, padrão), `light`, `gold` ou `system`.
+  String get themePreference {
+    final value = _repository.loadPreference('theme');
+    return const ['dark', 'light', 'gold', 'twilight', 'system'].contains(value)
+        ? value!
+        : 'dark';
+  }
+
   String get accentPreference =>
       _repository.loadPreference('accent_color') ?? 'organiza';
   bool get hideValuesPreference =>
@@ -67,7 +77,8 @@ class OrganizaStore extends ChangeNotifier {
   }
 
   void saveThemePreference(String value) {
-    if (!const ['light', 'dark', 'system'].contains(value)) {
+    if (!const ['light', 'dark', 'gold', 'twilight', 'system']
+        .contains(value)) {
       throw ArgumentError('Tema inválido.');
     }
     _repository.savePreference('theme', value);
@@ -87,6 +98,90 @@ class OrganizaStore extends ChangeNotifier {
       throw ArgumentError('Cor de destaque inválida.');
     }
     _repository.savePreference('accent_color', value);
+    notifyListeners();
+  }
+
+  static const heroStyles = ['solid', 'glass', 'minimal', 'aura'];
+
+  /// Estilo do card "Disponível no mês": grafite (`minimal`, padrão),
+  /// sólido na cor de destaque ou vidro.
+  String get heroStylePreference {
+    final value = _repository.loadPreference('hero_style');
+    return heroStyles.contains(value) ? value! : 'minimal';
+  }
+
+  void saveHeroStylePreference(String value) {
+    if (!heroStyles.contains(value)) {
+      throw ArgumentError('Estilo de card inválido.');
+    }
+    _repository.savePreference('hero_style', value);
+    notifyListeners();
+  }
+
+  /// Animações e efeitos visuais; desligado equivale a "reduzir movimento".
+  bool get animationsEnabled =>
+      _repository.loadPreference('animations') != 'false';
+
+  void saveAnimationsPreference(bool value) {
+    _repository.savePreference('animations', value.toString());
+    notifyListeners();
+  }
+
+  /// Barra lateral sem fundo, deixando aparecer o fundo do app.
+  bool get sidebarTransparent =>
+      _repository.loadPreference('sidebar_transparent') == 'true';
+
+  void saveSidebarTransparentPreference(bool value) {
+    _repository.savePreference('sidebar_transparent', value.toString());
+    notifyListeners();
+  }
+
+  /// Layout clássico: Finanças, Cartões, Organização, Metas e Lista de desejos
+  /// com a organização anterior ao redesenho de dezembro de 2026.
+  bool get classicLayout =>
+      _repository.loadPreference('classic_layout') == 'true';
+
+  void saveClassicLayoutPreference(bool value) {
+    _repository.savePreference('classic_layout', value.toString());
+    notifyListeners();
+  }
+
+  static const investmentViews = ['bubbles', 'pins', 'waves'];
+
+  /// Forma do holograma de Investimentos.
+  String get investmentViewPreference {
+    final value = _repository.loadPreference('investment_view');
+    return investmentViews.contains(value) ? value! : 'bubbles';
+  }
+
+  void saveInvestmentViewPreference(String value) {
+    if (!investmentViews.contains(value)) {
+      throw ArgumentError('Visualização inválida.');
+    }
+    _repository.savePreference('investment_view', value);
+    notifyListeners();
+  }
+
+  /// Nome e visual escolhidos para o pet da Visão geral.
+  String get petName {
+    final value = _repository.loadPreference('pet_name')?.trim() ?? '';
+    return value.isEmpty ? 'Cofrinho' : value;
+  }
+
+  void savePetName(String value) {
+    final clean = value.trim();
+    if (clean.isEmpty || clean.length > 24) {
+      throw ArgumentError('Use um nome de 1 a 24 letras.');
+    }
+    _repository.savePreference('pet_name', clean);
+    notifyListeners();
+  }
+
+  String get petSkinPreference =>
+      _repository.loadPreference('pet_skin') ?? 'classic';
+
+  void savePetSkinPreference(String value) {
+    _repository.savePreference('pet_skin', value);
     notifyListeners();
   }
 
@@ -149,6 +244,7 @@ class OrganizaStore extends ChangeNotifier {
     shoppingItems = _repository.loadShoppingItems();
     creditCards = _repository.loadCreditCards();
     cardPurchases = _repository.loadCardPurchases();
+    cardInvoicePayments = _repository.loadCardInvoicePayments();
     investments = _repository.loadInvestments();
     budgets = _repository.loadBudgets();
     subscriptions = _repository.loadSubscriptions();
@@ -188,6 +284,37 @@ class OrganizaStore extends ChangeNotifier {
           !scheduleIds.contains(item.seriesId);
     }).fold<int>(0, (sum, item) => sum + item.amountInCents);
     return scheduledIncome + oneOffIncome;
+  }
+
+  /// Modelos prontos de divisão: (nome, essenciais, objetivos, livre).
+  static const salaryPresets = <(String, int, int, int)>[
+    ('Equilibrado', 50, 30, 20),
+    ('Contas altas', 60, 20, 20),
+    ('Orçamento apertado', 70, 20, 10),
+    ('Guardar mais', 40, 40, 20),
+  ];
+
+  /// Os modelos só valem enquanto existem apenas as três divisões padrão.
+  bool get canApplySalaryPreset {
+    final ids = salaryAllocationBuckets.map((item) => item.id).toSet();
+    return ids.length == 3 &&
+        ids.containsAll(const ['essentials', 'goals', 'free']);
+  }
+
+  void applySalaryPreset(int essentials, int goals, int free) {
+    if (!canApplySalaryPreset) {
+      throw ArgumentError(
+          'Os modelos prontos valem para as divisões Essenciais, Objetivos e Livre.');
+    }
+    if (essentials + goals + free != 100 ||
+        [essentials, goals, free].any((value) => value < 0)) {
+      throw ArgumentError('O modelo precisa somar 100%.');
+    }
+    final percents = {'essentials': essentials, 'goals': goals, 'free': free};
+    salaryAllocationBuckets = salaryAllocationBuckets
+        .map((item) => item.copyWith(percent: percents[item.id]))
+        .toList();
+    _saveSalaryAllocationBuckets();
   }
 
   int get allocatedSalaryPercent => salaryAllocationBuckets.fold(
@@ -677,6 +804,39 @@ class OrganizaStore extends ChangeNotifier {
     reload();
   }
 
+  /// Marca o desejo como comprado e registra a despesa paga numa única
+  /// transação do banco.
+  void purchaseShoppingItem({
+    required String id,
+    required String accountId,
+    required int amountInCents,
+  }) {
+    final item = shoppingItems.where((entry) => entry.id == id).firstOrNull;
+    if (item == null) throw ArgumentError('Item não encontrado.');
+    if (accounts.every((account) => account.id != accountId)) {
+      throw ArgumentError('Escolha uma conta.');
+    }
+    if (!FinancialRules.isValidAmount(amountInCents)) {
+      throw ArgumentError('Informe um valor válido.');
+    }
+    final now = _now;
+    _repository.transaction(() {
+      _repository.setShoppingItemPurchased(id, true);
+      _repository.insertTransaction(TransactionRecord(
+        id: _id(),
+        accountId: accountId,
+        type: TransactionType.expense,
+        amountInCents: amountInCents,
+        description: item.name,
+        category: 'Compras',
+        subcategory: 'Geral',
+        occurredOn: now,
+        createdAt: now,
+      ));
+    });
+    reload();
+  }
+
   void updateShoppingItem({
     required String id,
     required String name,
@@ -956,6 +1116,8 @@ class OrganizaStore extends ChangeNotifier {
     required int amountInCents,
     required int billingDay,
     required String category,
+    String? iconKey,
+    String? customIconPath,
   }) {
     final cleanName = name.trim();
     if (cleanName.isEmpty) throw ArgumentError('Informe o nome da assinatura.');
@@ -972,7 +1134,27 @@ class OrganizaStore extends ChangeNotifier {
       billingDay: billingDay,
       category: category.trim().isEmpty ? 'Outros' : category.trim(),
       createdAt: _now,
+      iconKey: _cleanKey(iconKey),
+      customIconPath: _cleanKey(customIconPath),
     ));
+    reload();
+  }
+
+  static String? _cleanKey(String? value) =>
+      value == null || value.trim().isEmpty ? null : value.trim();
+
+  /// Troca o ícone de uma categoria: da galeria ([iconKey]) ou uma imagem
+  /// própria ([customIconPath]). Os dois nulos voltam ao ícone padrão.
+  void setFinanceCategoryIcon(
+    String categoryId, {
+    String? iconKey,
+    String? customIconPath,
+  }) {
+    if (financeCategories.every((item) => item.id != categoryId)) {
+      throw ArgumentError('Categoria não encontrada.');
+    }
+    _repository.updateFinanceCategoryIcon(
+        categoryId, _cleanKey(iconKey), _cleanKey(customIconPath));
     reload();
   }
 
@@ -984,9 +1166,96 @@ class OrganizaStore extends ChangeNotifier {
           salarySchedules.any((entry) => entry.id == item!.seriesId)) {
         _repository.deleteSalarySchedule(item!.seriesId!);
       }
+      // Excluir a despesa de uma fatura paga também desfaz o pagamento.
+      for (final payment
+          in cardInvoicePayments.where((entry) => entry.transactionId == id)) {
+        _removeInvoicePayment(payment);
+      }
       _repository.deleteTransaction(id);
     });
     reload();
+  }
+
+  /// Paga integralmente a fatura que fecha em [cycleClosingOn], debitando
+  /// [accountId]. Cria a despesa, marca as parcelas e registra o pagamento
+  /// numa única transação.
+  void payCardInvoice({
+    required String cardId,
+    required DateTime cycleClosingOn,
+    required String accountId,
+    DateTime? paidOn,
+  }) {
+    final card = creditCards.where((item) => item.id == cardId).firstOrNull;
+    if (card == null) throw ArgumentError('Cartão não encontrado.');
+    if (accounts.every((item) => item.id != accountId)) {
+      throw ArgumentError('Escolha a conta do pagamento.');
+    }
+    final closing =
+        DateTime(cycleClosingOn.year, cycleClosingOn.month, cycleClosingOn.day);
+    if (cardInvoicePayments.any(
+        (item) => item.cardId == cardId && item.cycleClosingOn == closing)) {
+      throw ArgumentError('Esta fatura já foi paga.');
+    }
+    final purchases = cardPurchases.where((item) => item.cardId == cardId);
+    final amount = CreditCardRules.unpaidInvoiceTotal(card, purchases, closing);
+    if (amount <= 0) throw ArgumentError('Esta fatura não tem valor a pagar.');
+    final byId = {for (final purchase in purchases) purchase.id: purchase};
+    final unpaid = Map<String, int>.fromEntries(
+      CreditCardRules.invoiceInstallments(card, purchases, closing)
+          .entries
+          .where((entry) =>
+              !byId[entry.key]!.paidInstallments.contains(entry.value)),
+    );
+    final now = _now;
+    final date = paidOn ?? now;
+    final day = DateTime(date.year, date.month, date.day);
+    final transactionId = _id();
+    _repository.transaction(() {
+      _repository.insertTransaction(TransactionRecord(
+        id: transactionId,
+        accountId: accountId,
+        type: TransactionType.expense,
+        amountInCents: amount,
+        description: 'Fatura ${card.name} •••• ${card.lastFour}',
+        occurredOn: day,
+        createdAt: now,
+        category: 'Cartão de crédito',
+        subcategory: 'Fatura',
+      ));
+      _repository.addCardInstallmentPayments(unpaid, day);
+      _repository.insertCardInvoicePayment(CardInvoicePayment(
+        id: _id(),
+        cardId: cardId,
+        cycleClosingOn: closing,
+        amountInCents: amount,
+        accountId: accountId,
+        transactionId: transactionId,
+        paidOn: day,
+        createdAt: now,
+        installments: unpaid,
+      ));
+    });
+    reload();
+  }
+
+  /// Desfaz um pagamento de fatura: apaga a despesa e desmarca as parcelas
+  /// que ele marcou.
+  void undoCardInvoicePayment(String paymentId) {
+    final payment =
+        cardInvoicePayments.where((item) => item.id == paymentId).firstOrNull;
+    if (payment == null) throw ArgumentError('Pagamento não encontrado.');
+    _repository.transaction(() {
+      _removeInvoicePayment(payment);
+      _repository.deleteTransaction(payment.transactionId);
+    });
+    reload();
+  }
+
+  /// Desmarca só as parcelas que o próprio pagamento marcou, preservando as
+  /// que o usuário marcou antes. Sem transação própria.
+  void _removeInvoicePayment(CardInvoicePayment payment) {
+    _repository.removeCardInstallmentPayments(payment.installments);
+    _repository.deleteCardInvoicePayment(payment.id);
   }
 
   void cancelSalarySchedule(String id) {
@@ -1136,7 +1405,9 @@ class OrganizaStore extends ChangeNotifier {
       required String name,
       required int amountInCents,
       required int billingDay,
-      required String category}) {
+      required String category,
+      String? iconKey,
+      String? customIconPath}) {
     final previous = subscriptions.where((item) => item.id == id).firstOrNull;
     if (previous == null) throw ArgumentError('Assinatura não encontrada.');
     if (name.trim().isEmpty ||
@@ -1152,7 +1423,9 @@ class OrganizaStore extends ChangeNotifier {
         billingDay: billingDay,
         category: category,
         createdAt: previous.createdAt,
-        isActive: previous.isActive));
+        isActive: previous.isActive,
+        iconKey: _cleanKey(iconKey),
+        customIconPath: _cleanKey(customIconPath)));
     reload();
   }
 

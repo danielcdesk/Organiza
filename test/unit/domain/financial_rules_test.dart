@@ -82,4 +82,40 @@ void main() {
     expect(FinancialRules.isValidAmount(-1), isFalse);
     expect(FinancialRules.isValidAmount(100), isTrue);
   });
+
+  test('fluxo do mês por conta soma entradas, saídas e transferências', () {
+    final month = DateTime(2026, 9, 1);
+    TransactionRecord item(String id, TransactionType type, int cents,
+            {String account = 'a',
+            String? destination,
+            DateTime? on,
+            bool settled = true}) =>
+        TransactionRecord(
+          id: id,
+          accountId: account,
+          destinationAccountId: destination,
+          type: type,
+          amountInCents: cents,
+          description: id,
+          occurredOn: on ?? DateTime(2026, 9, 5),
+          createdAt: DateTime(2026, 9, 5),
+          isSettled: settled,
+        );
+    final flow = FinancialRules.accountMonthFlow(
+        'a',
+        [
+          item('salario', TransactionType.income, 500000),
+          item('mercado', TransactionType.expense, 30000),
+          item('envio', TransactionType.transfer, 10000, destination: 'b'),
+          item('recebido', TransactionType.transfer, 7000,
+              account: 'b', destination: 'a'),
+          item('pendente', TransactionType.expense, 9999, settled: false),
+          item('agosto', TransactionType.income, 1234,
+              on: DateTime(2026, 8, 30)),
+          item('outra', TransactionType.expense, 555, account: 'b'),
+        ],
+        month);
+    expect(flow.incoming, 507000);
+    expect(flow.outgoing, 40000);
+  });
 }

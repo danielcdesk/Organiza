@@ -1,8 +1,10 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 
 import '../application/organiza_store.dart';
 import '../domain/financial_rules.dart';
 import '../domain/models.dart';
+import 'icon_gallery.dart';
 import 'shared_widgets.dart';
 
 class BudgetsPage extends StatelessWidget {
@@ -47,7 +49,7 @@ class BudgetSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
+    final now = clock.now();
     final monthBudgets = store.budgets
         .where((item) => item.year == now.year && item.month == now.month)
         .toList();
@@ -228,7 +230,7 @@ class _BudgetRow extends StatelessWidget {
         children: [
           Row(
             children: [
-              IconTile(icon: _categoryIcon(budget.category), color: color),
+              CategoryIcon(name: budget.category, color: color, size: 20),
               const SizedBox(width: 11),
               Expanded(
                   child: Text(budget.category,
@@ -275,16 +277,6 @@ class _BudgetRow extends StatelessWidget {
     );
   }
 }
-
-IconData _categoryIcon(String category) => switch (category) {
-      'Alimentação' => Icons.restaurant_outlined,
-      'Moradia' => Icons.home_outlined,
-      'Transporte' => Icons.directions_car_outlined,
-      'Lazer' => Icons.local_activity_outlined,
-      'Saúde' => Icons.favorite_border_rounded,
-      'Educação' => Icons.menu_book_outlined,
-      _ => Icons.category_outlined,
-    };
 
 String _monthName(int month) => const [
       '',

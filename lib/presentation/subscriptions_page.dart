@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 
 import '../application/organiza_store.dart';
@@ -25,7 +26,7 @@ class SubscriptionsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final active = store.subscriptions.where((item) => item.isActive).toList();
     final total = active.fold(0, (sum, item) => sum + item.amountInCents);
-    final now = DateTime.now();
+    final now = clock.now();
     DateTime nextDate(int day) {
       DateTime forMonth(int offset) {
         final month = DateTime(now.year, now.month + offset);
@@ -39,10 +40,17 @@ class SubscriptionsPage extends StatelessWidget {
           : thisMonth;
     }
 
-    final next = active.isEmpty
-        ? null
-        : (active.map((item) => nextDate(item.billingDay)).toList()..sort())
-            .first;
+    final upcoming = [
+      ...active
+    ]..sort((a, b) => nextDate(a.billingDay).compareTo(nextDate(b.billingDay)));
+    final nextItem = upcoming.isEmpty ? null : upcoming.first;
+    final next = nextItem == null ? null : nextDate(nextItem.billingDay);
+    String money(int cents) =>
+        hideValues ? '••••••' : FinancialRules.formatBrl(cents);
+    String dayMonth(DateTime date) =>
+        '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}';
+    final paused = store.subscriptions.where((item) => !item.isActive);
+    final ordered = [...upcoming, ...paused];
     return ListView(
       padding: pagePadding(context),
       children: [
@@ -66,14 +74,25 @@ class SubscriptionsPage extends StatelessWidget {
               final metrics = <Widget>[
                 _Metric(
                   label: 'Comprometido por mês',
-                  value:
-                      hideValues ? '••••••' : FinancialRules.formatBrl(total),
+                  value: money(total),
+                  caption: active.length == 1
+                      ? '1 assinatura ativa'
+                      : '${active.length} assinaturas ativas',
                   color: Theme.of(context).colorScheme.primary,
                 ),
-                _Metric(label: 'Assinaturas ativas', value: '${active.length}'),
                 _Metric(
+                  key: const Key('subscriptions-yearly'),
+                  label: 'Custo em 12 meses',
+                  value: money(total * 12),
+                  caption: 'se nada mudar',
+                ),
+                _Metric(
+                  key: const Key('subscriptions-next'),
                   label: 'Próxima cobrança',
-                  value: next == null ? '—' : '${next.day}/${next.month}',
+                  value: next == null ? '—' : dayMonth(next),
+                  caption: nextItem == null
+                      ? 'nenhuma ativa'
+                      : '${nextItem.name} · ${money(nextItem.amountInCents)}',
                 ),
               ];
               if (constraints.maxWidth < 600) {
@@ -112,7 +131,7 @@ class SubscriptionsPage extends StatelessWidget {
                     actionLabel: 'Adicionar assinatura',
                     onAction: onAdd)
                 : Column(
-                    children: store.subscriptions
+                    children: ordered
                         .map((item) => DataListRow(
                             icon: Icons.autorenew_rounded,
                             leading: Opacity(
@@ -120,17 +139,20 @@ class SubscriptionsPage extends StatelessWidget {
                               child: SubscriptionPlatformMark(
                                 name: item.name,
                                 category: item.category,
+                                iconKey: item.iconKey,
+                                customIconPath: item.customIconPath,
                               ),
                             ),
                             iconColor: Theme.of(context).colorScheme.primary,
                             title: item.name,
                             subtitle:
-                                '${item.category} · ${item.isActive ? 'próxima em ${nextDate(item.billingDay).day}/${nextDate(item.billingDay).month}' : 'pausada'}',
-                            value: hideValues
-                                ? '••••••'
-                                : FinancialRules.formatBrl(item.amountInCents,
-                                    signed: true),
-                            valueColor: Theme.of(context).colorScheme.primary,
+                                '${item.category} · ${item.isActive ? 'próxima em ${dayMonth(nextDate(item.billingDay))} · ${money(item.amountInCents * 12)} por ano' : 'pausada'}',
+                            value: money(item.amountInCents),
+                            valueColor: item.isActive
+                                ? Theme.of(context).colorScheme.onSurface
+                                : Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                             trailing: PopupMenuButton<String>(
                                 tooltip: 'Ações da assinatura',
                                 onSelected: (action) {
@@ -159,8 +181,15 @@ class SubscriptionsPage extends StatelessWidget {
 }
 
 class _Metric extends StatelessWidget {
-  const _Metric({required this.label, required this.value, this.color});
+  const _Metric({
+    super.key,
+    required this.label,
+    required this.value,
+    this.caption,
+    this.color,
+  });
   final String label, value;
+  final String? caption;
   final Color? color;
   @override
   Widget build(BuildContext context) =>
@@ -174,7 +203,14 @@ class _Metric extends StatelessWidget {
             style: Theme.of(context)
                 .textTheme
                 .titleLarge
-                ?.copyWith(color: color, fontWeight: FontWeight.w700))
+                ?.copyWith(color: color, fontWeight: FontWeight.w700)),
+        if (caption != null) ...[
+          const SizedBox(height: 2),
+          Text(caption!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall),
+        ],
       ]);
 }
 

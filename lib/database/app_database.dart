@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as path;
@@ -11,7 +12,13 @@ class AppDatabase {
   AppDatabase._(this._database);
 
   final Database _database;
-  static const _schemaVersion = 16;
+  static const _schemaVersion = 18;
+
+  /// Backups de versões anteriores continuam restauráveis enquanto só
+  /// diferirem por tabelas novas, listadas em [_tableIntroducedIn].
+  static const _oldestRestorableSchema = 16;
+  static const _tableIntroducedIn = <String, int>{'card_invoice_payments': 17};
+
   static const _backupTables = <String>[
     'accounts',
     'transactions',
@@ -19,6 +26,7 @@ class AppDatabase {
     'credit_cards',
     'card_purchases',
     'card_installment_payments',
+    'card_invoice_payments',
     'investments',
     'budgets',
     'subscriptions',
@@ -152,7 +160,11 @@ class AppDatabase {
   /// Replaces all user tables atomically after validating the snapshot.
   void restoreSnapshot(Map<String, dynamic> snapshot) {
     final version = snapshot['schemaVersion'];
-    if (version != schemaVersion) {
+    final compatible = version == schemaVersion ||
+        (version is int &&
+            version >= _oldestRestorableSchema &&
+            version < schemaVersion);
+    if (!compatible) {
       throw FormatException(
           'Backup usa o schema $version; esta instalação usa $schemaVersion.');
     }
@@ -162,7 +174,10 @@ class AppDatabase {
     }
     final tables = <String, List<Map<String, dynamic>>>{};
     for (final table in _backupTables) {
-      final rawRows = rawTables[table];
+      final rawRows = rawTables[table] ??
+          ((_tableIntroducedIn[table] ?? 0) > (version as int)
+              ? const <Object?>[]
+              : null);
       if (rawRows is! List) {
         throw FormatException('Backup sem a tabela $table.');
       }
@@ -497,6 +512,37 @@ class AppDatabase {
       ''');
       _database.execute('PRAGMA user_version = 16');
     }
+    if (current < 17) {
+      _database.execute('''
+        CREATE TABLE IF NOT EXISTS card_invoice_payments (
+          id TEXT PRIMARY KEY NOT NULL,
+          card_id TEXT NOT NULL REFERENCES credit_cards(id) ON DELETE CASCADE,
+          cycle_closing_on TEXT NOT NULL,
+          amount_cents INTEGER NOT NULL CHECK(amount_cents > 0),
+          account_id TEXT NOT NULL REFERENCES accounts(id),
+          transaction_id TEXT NOT NULL,
+          paid_on TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          installments_json TEXT NOT NULL DEFAULT '{}',
+          UNIQUE(card_id, cycle_closing_on)
+        );
+      ''');
+      _database.execute('PRAGMA user_version = 17');
+    }
+    if (current < 18) {
+      // Ícones de categorias e assinaturas (galeria, plataforma ou imagem
+      // própria). Idempotente: só cria a coluna que ainda não existe.
+      for (final table in ['finance_categories', 'subscriptions']) {
+        final columns = _tableColumns(table);
+        if (columns.isEmpty) continue; // tabela ainda não existe
+        for (final column in ['icon_key', 'custom_icon_path']) {
+          if (!columns.contains(column)) {
+            _database.execute('ALTER TABLE $table ADD COLUMN $column TEXT');
+          }
+        }
+      }
+      _database.execute('PRAGMA user_version = 18');
+    }
   }
 
   static Future<Directory> _applicationDataDirectory() async {
@@ -782,6 +828,73 @@ class AppDatabase {
         .toList();
   }
 
+  List<CardInvoicePayment> loadCardInvoicePayments() => _database
+      .select(
+          'SELECT * FROM card_invoice_payments ORDER BY cycle_closing_on DESC')
+      .map((row) => CardInvoicePayment(
+            id: row['id'] as String,
+            cardId: row['card_id'] as String,
+            cycleClosingOn: DateTime.parse(row['cycle_closing_on'] as String),
+            amountInCents: row['amount_cents'] as int,
+            accountId: row['account_id'] as String,
+            transactionId: row['transaction_id'] as String,
+            paidOn: DateTime.parse(row['paid_on'] as String),
+            createdAt: DateTime.parse(row['created_at'] as String),
+            installments: (jsonDecode(row['installments_json'] as String)
+                    as Map<String, dynamic>)
+                .map((key, value) => MapEntry(key, value as int)),
+          ))
+      .toList();
+
+  void insertCardInvoicePayment(CardInvoicePayment payment) =>
+      _database.execute(
+        '''INSERT INTO card_invoice_payments(
+          id, card_id, cycle_closing_on, amount_cents, account_id,
+          transaction_id, paid_on, created_at, installments_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+        [
+          payment.id,
+          payment.cardId,
+          _dateOnly(payment.cycleClosingOn),
+          payment.amountInCents,
+          payment.accountId,
+          payment.transactionId,
+          _dateOnly(payment.paidOn),
+          payment.createdAt.toIso8601String(),
+          jsonEncode(payment.installments),
+        ],
+      );
+
+  void deleteCardInvoicePayment(String id) =>
+      _database.execute('DELETE FROM card_invoice_payments WHERE id = ?', [id]);
+
+  /// Marca parcelas como pagas (id da compra → número da parcela).
+  /// Não abre transação própria: chame dentro de [transaction].
+  void addCardInstallmentPayments(
+      Map<String, int> installments, DateTime paidOn) {
+    for (final entry in installments.entries) {
+      _database.execute(
+        '''INSERT OR IGNORE INTO card_installment_payments(
+          purchase_id, installment_number, paid_on) VALUES (?, ?, ?)''',
+        [entry.key, entry.value, _dateOnly(paidOn)],
+      );
+    }
+  }
+
+  /// Desmarca parcelas. Não abre transação própria.
+  void removeCardInstallmentPayments(Map<String, int> installments) {
+    for (final entry in installments.entries) {
+      _database.execute(
+        '''DELETE FROM card_installment_payments
+          WHERE purchase_id = ? AND installment_number = ?''',
+        [entry.key, entry.value],
+      );
+    }
+  }
+
+  static String _dateOnly(DateTime value) =>
+      DateTime(value.year, value.month, value.day).toIso8601String();
+
   List<InvestmentPosition> loadInvestments() => _database
       .select('SELECT * FROM investments ORDER BY created_at DESC')
       .map((row) => InvestmentPosition(
@@ -832,6 +945,8 @@ class AppDatabase {
             category: row['category'] as String,
             isActive: (row['is_active'] as int) == 1,
             createdAt: DateTime.parse(row['created_at'] as String),
+            iconKey: row['icon_key'] as String?,
+            customIconPath: row['custom_icon_path'] as String?,
           ))
       .toList();
 
@@ -946,6 +1061,8 @@ class AppDatabase {
             type: TransactionType.values.byName(row['type'] as String),
             isSystem: (row['is_system'] as int) == 1,
             createdAt: DateTime.parse(row['created_at'] as String),
+            iconKey: row['icon_key'] as String?,
+            customIconPath: row['custom_icon_path'] as String?,
           ))
       .toList();
 
@@ -1202,15 +1319,26 @@ class AppDatabase {
       );
 
   void insertFinanceCategory(FinanceCategory category) => _database.execute(
-        '''INSERT INTO finance_categories(id, name, type, is_system, created_at)
-        VALUES (?, ?, ?, ?, ?)''',
+        '''INSERT INTO finance_categories(
+          id, name, type, is_system, created_at, icon_key, custom_icon_path
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)''',
         [
           category.id,
           category.name,
           category.type.name,
           category.isSystem ? 1 : 0,
           category.createdAt.toIso8601String(),
+          category.iconKey,
+          category.customIconPath,
         ],
+      );
+
+  void updateFinanceCategoryIcon(
+          String id, String? iconKey, String? customIconPath) =>
+      _database.execute(
+        'UPDATE finance_categories SET icon_key = ?, custom_icon_path = ? '
+        'WHERE id = ?',
+        [iconKey, customIconPath, id],
       );
 
   void insertFinanceSubcategory(FinanceSubcategory subcategory) =>
@@ -1276,8 +1404,9 @@ class AppDatabase {
       );
 
   void insertSubscription(Subscription subscription) => _database.execute(
-        '''INSERT INTO subscriptions(id, name, amount_cents, billing_day, category, is_active, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)''',
+        '''INSERT INTO subscriptions(id, name, amount_cents, billing_day,
+          category, is_active, created_at, icon_key, custom_icon_path)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)''',
         [
           subscription.id,
           subscription.name,
@@ -1286,18 +1415,23 @@ class AppDatabase {
           subscription.category,
           subscription.isActive ? 1 : 0,
           subscription.createdAt.toIso8601String(),
+          subscription.iconKey,
+          subscription.customIconPath,
         ],
       );
 
   void updateSubscription(Subscription item) => _database.execute(
           '''UPDATE subscriptions SET name = ?, amount_cents = ?, billing_day = ?,
-      category = ?, is_active = ? WHERE id = ?''',
+      category = ?, is_active = ?, icon_key = ?, custom_icon_path = ?
+      WHERE id = ?''',
           [
             item.name,
             item.amountInCents,
             item.billingDay,
             item.category,
             item.isActive ? 1 : 0,
+            item.iconKey,
+            item.customIconPath,
             item.id
           ]);
 

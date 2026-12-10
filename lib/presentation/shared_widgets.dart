@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../domain/financial_rules.dart';
 import '../domain/models.dart';
+import 'motion.dart';
 import 'organiza_theme.dart';
 
 EdgeInsets pagePadding(BuildContext context) =>
@@ -38,49 +39,25 @@ class PageHeading extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (eyebrow.isNotEmpty) ...[
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .primary
-                        .withValues(alpha: .09),
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).colorScheme.primary,
-                          shape: BoxShape.circle,
-                        ),
+                Text(
+                  eyebrow.toUpperCase(),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        letterSpacing: 1.3,
+                        fontWeight: FontWeight.w600,
                       ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                          child: Text(
-                        eyebrow,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      )),
-                    ],
-                  ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
               ],
               Text(
                 title,
                 style: compact
                     ? Theme.of(context).textTheme.titleLarge
-                    : Theme.of(context).textTheme.headlineMedium,
+                    : Theme.of(context).textTheme.headlineSmall?.copyWith(
+                          fontSize: 28,
+                        ),
               ),
               const SizedBox(height: 6),
               Text(
@@ -117,56 +94,63 @@ class Panel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width < 600;
-    return Card(
-      child: Padding(
-        padding: EdgeInsets.all(compact ? 15 : 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            LayoutBuilder(builder: (context, constraints) {
-              final heading = Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: Theme.of(context).textTheme.titleMedium),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 3),
-                    Text(subtitle!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontSize: 13,
-                        )),
-                  ],
-                ],
-              );
-              if (constraints.maxWidth < 400) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    heading,
-                    if (trailing != null) ...[
-                      const SizedBox(height: 12),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: trailing!,
-                      ),
+    return FadeSlideIn(
+      child: HoverGlow(
+        child: Card(
+          child: Padding(
+            padding: EdgeInsets.all(compact ? 15 : 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                LayoutBuilder(builder: (context, constraints) {
+                  final heading = Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title,
+                          style: Theme.of(context).textTheme.titleMedium),
+                      if (subtitle != null) ...[
+                        const SizedBox(height: 3),
+                        Text(subtitle!,
+                            style: TextStyle(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                              fontSize: 13,
+                            )),
+                      ],
                     ],
-                  ],
-                );
-              }
-              return Row(children: [
-                Expanded(child: heading),
-                if (trailing != null)
-                  Flexible(
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: trailing!,
-                    ),
-                  ),
-              ]);
-            }),
-            const SizedBox(height: 17),
-            child,
-          ],
+                  );
+                  if (constraints.maxWidth < 400) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        heading,
+                        if (trailing != null) ...[
+                          const SizedBox(height: 12),
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: trailing!,
+                          ),
+                        ],
+                      ],
+                    );
+                  }
+                  return Row(children: [
+                    Expanded(child: heading),
+                    if (trailing != null)
+                      Flexible(
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: trailing!,
+                        ),
+                      ),
+                  ]);
+                }),
+                const SizedBox(height: 17),
+                child,
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -228,12 +212,14 @@ class IconTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final effectiveColor =
         color ?? Theme.of(context).colorScheme.onSurfaceVariant;
+    // Ícone em círculo com fundo suave da própria cor, como nas listas de
+    // hábitos das referências.
     return Container(
-      width: 36,
-      height: 36,
+      width: 38,
+      height: 38,
       decoration: BoxDecoration(
-        color: effectiveColor.withValues(alpha: .11),
-        borderRadius: BorderRadius.circular(10),
+        color: effectiveColor.withValues(alpha: .14),
+        shape: BoxShape.circle,
       ),
       child: Icon(icon, size: 18, color: effectiveColor),
     );
@@ -342,7 +328,7 @@ class _InstitutionGlyph extends StatelessWidget {
     final textStyle = TextStyle(
       color: Colors.white,
       fontSize: size * .3,
-      fontWeight: FontWeight.w900,
+      fontWeight: FontWeight.w600,
       letterSpacing: -.7,
       height: 1,
     );
@@ -444,7 +430,10 @@ class DataListRow extends StatelessWidget {
                           const SizedBox(height: 4),
                           Text(value,
                               style: TextStyle(
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures()
+                                  ],
                                   color: valueColor)),
                         ])),
                     if (trailing != null) trailing!,
@@ -483,8 +472,11 @@ class DataListRow extends StatelessWidget {
               const SizedBox(width: 12),
               Text(
                 value,
-                style:
-                    TextStyle(fontWeight: FontWeight.w700, color: valueColor),
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: valueColor,
+                ),
               ),
               if (trailing != null) ...[
                 const SizedBox(width: 6),
@@ -584,19 +576,31 @@ class StatusPill extends StatelessWidget {
     return Semantics(
       label: label,
       container: true,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: tokens.spaceLg - tokens.spaceSm, color: color),
-          SizedBox(width: tokens.spaceSm),
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.w700,
-                ),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: ShapeDecoration(
+          color: color.withValues(alpha: .10),
+          shape: StadiumBorder(
+            side: BorderSide(color: color.withValues(alpha: .45)),
           ),
-        ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: color),
+            SizedBox(width: tokens.spaceXs + 2),
+            Flexible(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: color,
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -631,7 +635,7 @@ class HeroAmount extends StatelessWidget {
           Text(
             hideValues ? '••••••' : value,
             style: textTheme.displaySmall?.copyWith(
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w600,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
@@ -686,7 +690,7 @@ class DeltaText extends StatelessWidget {
               style: Theme.of(context)
                   .textTheme
                   .labelLarge
-                  ?.copyWith(color: color, fontWeight: FontWeight.w800)),
+                  ?.copyWith(color: color, fontWeight: FontWeight.w600)),
         ],
       ),
     );
@@ -869,25 +873,48 @@ class HairlineSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = OrganizaDesignTokens.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              child: Text(title, style: Theme.of(context).textTheme.titleLarge),
-            ),
-            if (trailing != null) trailing!,
-          ],
+    final theme = Theme.of(context);
+    final compact = MediaQuery.sizeOf(context).width < 600;
+    return FadeSlideIn(
+      child: HoverGlow(
+        child: Container(
+          width: double.infinity,
+          padding: EdgeInsets.fromLTRB(
+            compact ? 16 : 20,
+            compact ? 12 : 14,
+            compact ? 16 : 20,
+            compact ? 16 : 20,
+          ),
+          decoration: BoxDecoration(
+            color: theme.cardTheme.color ?? theme.colorScheme.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: theme.colorScheme.outlineVariant),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(minHeight: tokens.minTapTarget),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Text(title, style: theme.textTheme.titleMedium),
+                    ),
+                    if (trailing != null) trailing!,
+                  ],
+                ),
+              ),
+              Divider(
+                height: tokens.spaceMd,
+                thickness: tokens.hairlineThickness,
+              ),
+              SizedBox(height: tokens.spaceXs),
+              child,
+            ],
+          ),
         ),
-        SizedBox(height: tokens.spaceSm),
-        Divider(
-            height: tokens.hairlineThickness,
-            thickness: tokens.hairlineThickness),
-        SizedBox(height: tokens.spaceSm),
-        child,
-      ],
+      ),
     );
   }
 }
@@ -945,7 +972,12 @@ class AppBottomNav extends StatelessWidget {
                       child: items[index].primaryAction
                           ? _PrimaryBottomAction(item: items[index])
                           : Center(
-                              child: Container(
+                              child: AnimatedContainer(
+                                duration:
+                                    MediaQuery.disableAnimationsOf(context)
+                                        ? Duration.zero
+                                        : const Duration(milliseconds: 260),
+                                curve: Curves.easeOutCubic,
                                 constraints: BoxConstraints(
                                   minWidth: tokens.minTapTarget,
                                   minHeight: tokens.minTapTarget,
@@ -954,21 +986,36 @@ class AppBottomNav extends StatelessWidget {
                                   horizontal: tokens.spaceSm,
                                   vertical: tokens.spaceXs,
                                 ),
-                                decoration: index == currentIndex
-                                    ? BoxDecoration(
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .primary
-                                            .withValues(alpha: .16),
-                                        borderRadius: BorderRadius.circular(
-                                            tokens.radiusLg),
-                                      )
-                                    : null,
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .primary
+                                      .withValues(
+                                          alpha:
+                                              index == currentIndex ? .16 : 0),
+                                  borderRadius:
+                                      BorderRadius.circular(tokens.radiusLg),
+                                ),
                                 child: Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(items[index].icon),
+                                    AnimatedScale(
+                                      scale: index == currentIndex ? 1.12 : 1,
+                                      duration: MediaQuery.disableAnimationsOf(
+                                              context)
+                                          ? Duration.zero
+                                          : const Duration(milliseconds: 260),
+                                      curve: Curves.easeOutBack,
+                                      child: Icon(
+                                        items[index].icon,
+                                        color: index == currentIndex
+                                            ? Theme.of(context)
+                                                .colorScheme
+                                                .primary
+                                            : null,
+                                      ),
+                                    ),
                                     Text(
                                       items[index].label,
                                       style: Theme.of(context)
@@ -1024,7 +1071,7 @@ class _PrimaryBottomAction extends StatelessWidget {
               item.label,
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
                     color: scheme.primary,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                   ),
             ),
           ],

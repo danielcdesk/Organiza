@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../application/organiza_store.dart';
 import '../domain/financial_rules.dart';
 import '../domain/models.dart';
+import 'icon_gallery.dart';
 import 'shared_widgets.dart';
 
 class ReportsPage extends StatefulWidget {
@@ -31,7 +33,7 @@ class _ReportsPageState extends State<ReportsPage> {
   @override
   void initState() {
     super.initState();
-    final now = DateTime.now();
+    final now = clock.now();
     _selectedMonth = DateTime(now.year, now.month);
   }
 
@@ -199,16 +201,15 @@ class _ReportsPageState extends State<ReportsPage> {
                 children: [comparison, const SizedBox(height: 14), ranking],
               );
             }
-            return SizedBox(
-              height: 294,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(flex: 3, child: comparison),
-                  const SizedBox(width: 14),
-                  Expanded(flex: 2, child: ranking),
-                ],
-              ),
+            // Sem altura fixa: ela cortava o ranking quando havia três ou
+            // quatro gastos. Cada painel usa a própria altura.
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 3, child: comparison),
+                const SizedBox(width: 14),
+                Expanded(flex: 2, child: ranking),
+              ],
             );
           },
         ),
@@ -376,7 +377,7 @@ class _ExpensePieChartState extends State<_ExpensePieChart> {
                                           : FinancialRules.formatBrl(focus),
                                       style: const TextStyle(
                                           fontSize: 15,
-                                          fontWeight: FontWeight.w800))
+                                          fontWeight: FontWeight.w600))
                                 ])))),
                   )),
           const SizedBox(height: 16),
@@ -397,7 +398,7 @@ class _ExpensePieChartState extends State<_ExpensePieChart> {
                           child: Text(rows[i].key,
                               style: TextStyle(
                                   fontWeight: selected == i
-                                      ? FontWeight.w800
+                                      ? FontWeight.w600
                                       : FontWeight.w500))),
                       Text('${(rows[i].value / total * 100).round()}%'),
                       if (!widget.hideValues) ...[
@@ -482,6 +483,8 @@ class _CategoryChart extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(children: [
+                        CategoryIcon(name: entry.key, color: color, size: 15),
+                        const SizedBox(width: 9),
                         Expanded(
                             child: Text(entry.key,
                                 style: const TextStyle(
@@ -749,13 +752,21 @@ class _SpendingRoadmap extends StatelessWidget {
   }
 }
 
+/// Escala fixa do mapa anual: não acompanha o tema nem a cor de destaque,
+/// para os dias de mais gasto sempre saltarem aos olhos.
+const roadmapScale = [
+  Color(0xFFFFD43B), // pouco
+  Color(0xFFFF922B),
+  Color(0xFFF03E3E),
+  Color(0xFFD6336C), // muito
+];
+
 Color _roadmapColor(BuildContext context, double ratio, int amount) {
   if (amount == 0) return Theme.of(context).colorScheme.surfaceContainerHigh;
-  final primary = Theme.of(context).colorScheme.primary;
-  if (ratio < .2) return primary.withValues(alpha: .2);
-  if (ratio < .45) return primary.withValues(alpha: .42);
-  if (ratio < .72) return primary.withValues(alpha: .68);
-  return primary;
+  if (ratio < .2) return roadmapScale[0];
+  if (ratio < .45) return roadmapScale[1];
+  if (ratio < .72) return roadmapScale[2];
+  return roadmapScale[3];
 }
 
 class _MonthLabels extends StatelessWidget {
@@ -895,51 +906,188 @@ class _ReportMetric extends StatelessWidget {
   }
 }
 
-class _TrendChart extends StatelessWidget {
+class _TrendChart extends StatefulWidget {
   const _TrendChart({required this.data, required this.hideValues});
 
   final List<_MonthData> data;
   final bool hideValues;
 
   @override
+  State<_TrendChart> createState() => _TrendChartState();
+}
+
+class _TrendChartState extends State<_TrendChart> {
+  int? _hovered;
+
+  int _indexAt(double dx, double width, int count) {
+    if (count <= 1 || width <= 0) return 0;
+    return (dx / width * (count - 1)).round().clamp(0, count - 1);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final values = <int>[];
     var running = 0;
-    for (final item in data) {
+    for (final item in widget.data) {
       running += item.incomes - item.expenses;
       values.add(running);
     }
+    final reduced = MediaQuery.disableAnimationsOf(context);
     return LayoutBuilder(
       builder: (context, constraints) => Column(
         children: [
           Expanded(
-            child: TweenAnimationBuilder<double>(
-              key: ValueKey(values.join('-')),
-              tween: Tween(begin: 0, end: 1),
-              duration: const Duration(milliseconds: 900),
-              curve: Curves.easeOutCubic,
-              builder: (context, progress, child) => CustomPaint(
-                size: Size(constraints.maxWidth, constraints.maxHeight),
-                painter: _LineChartPainter(
-                  values: values,
-                  lineColor: Theme.of(context).colorScheme.primary,
-                  gridColor: Theme.of(context).dividerColor,
-                  progress: progress,
+            child: LayoutBuilder(builder: (context, area) {
+              final width = area.maxWidth;
+              final hovered = _hovered == null || values.isEmpty
+                  ? null
+                  : _hovered!.clamp(0, values.length - 1);
+              void track(Offset position) {
+                final index = _indexAt(position.dx, width, values.length);
+                if (index != _hovered) setState(() => _hovered = index);
+              }
+
+              return MouseRegion(
+                onHover: (event) => track(event.localPosition),
+                onExit: (_) => setState(() => _hovered = null),
+                child: GestureDetector(
+                  key: const Key('trend-chart'),
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (details) => track(details.localPosition),
+                  onHorizontalDragUpdate: (details) =>
+                      track(details.localPosition),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      TweenAnimationBuilder<double>(
+                        key: ValueKey(values.join('-')),
+                        tween: Tween(begin: 0, end: 1),
+                        duration: reduced
+                            ? Duration.zero
+                            : const Duration(milliseconds: 1100),
+                        curve: Curves.easeInOutCubic,
+                        builder: (context, progress, child) => CustomPaint(
+                          size: Size(width, area.maxHeight),
+                          painter: _LineChartPainter(
+                            values: values,
+                            lineColor: scheme.primary,
+                            gridColor: theme.dividerColor,
+                            crosshairColor: scheme.onSurfaceVariant,
+                            dotFill: scheme.surface,
+                            progress: progress,
+                            hovered: hovered,
+                          ),
+                        ),
+                      ),
+                      if (hovered != null)
+                        _TrendTooltip(
+                          left: values.length == 1
+                              ? width / 2
+                              : width * hovered / (values.length - 1),
+                          width: width,
+                          label: widget.data[hovered].label,
+                          value: widget.hideValues
+                              ? '••••••'
+                              : FinancialRules.formatBrl(values[hovered]),
+                          month: widget.hideValues
+                              ? null
+                              : widget.data[hovered].incomes -
+                                  widget.data[hovered].expenses,
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-            ),
+              );
+            }),
           ),
           const SizedBox(height: 10),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: data
-                .map((item) => Text(item.label,
-                    style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        fontSize: 11)))
-                .toList(),
+            children: [
+              for (var index = 0; index < widget.data.length; index++)
+                Text(
+                  widget.data[index].label,
+                  style: TextStyle(
+                    color: index == _hovered
+                        ? scheme.onSurface
+                        : scheme.onSurfaceVariant,
+                    fontWeight:
+                        index == _hovered ? FontWeight.w600 : FontWeight.w400,
+                    fontSize: 11,
+                  ),
+                ),
+            ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _TrendTooltip extends StatelessWidget {
+  const _TrendTooltip({
+    required this.left,
+    required this.width,
+    required this.label,
+    required this.value,
+    required this.month,
+  });
+
+  final double left;
+  final double width;
+  final String label;
+  final String value;
+  final int? month;
+
+  static const _tooltipWidth = 150.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final x = (left - _tooltipWidth / 2)
+        .clamp(0.0, math.max(0.0, width - _tooltipWidth))
+        .toDouble();
+    return Positioned(
+      left: x,
+      top: 0,
+      width: _tooltipWidth,
+      child: IgnorePointer(
+        child: Container(
+          key: const Key('trend-tooltip'),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: scheme.inverseSurface,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Acumulado até ${label.toLowerCase()}',
+                style: theme.textTheme.labelSmall
+                    ?.copyWith(color: scheme.onInverseSurface),
+              ),
+              Text(
+                value,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: scheme.onInverseSurface,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              if (month != null)
+                Text(
+                  'No mês: ${FinancialRules.formatBrl(month!, signed: true)}',
+                  style: theme.textTheme.labelSmall
+                      ?.copyWith(color: scheme.onInverseSurface),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -950,13 +1098,19 @@ class _LineChartPainter extends CustomPainter {
     required this.values,
     required this.lineColor,
     required this.gridColor,
+    required this.crosshairColor,
+    required this.dotFill,
     required this.progress,
+    required this.hovered,
   });
 
   final List<int> values;
   final Color lineColor;
   final Color gridColor;
+  final Color crosshairColor;
+  final Color dotFill;
   final double progress;
+  final int? hovered;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -977,7 +1131,7 @@ class _LineChartPainter extends CustomPainter {
           ? size.width / 2
           : size.width * index / (values.length - 1);
       final normalized = (values[index] - minValue) / range;
-      final y = size.height - (normalized * progress * (size.height - 24)) - 12;
+      final y = size.height - (normalized * (size.height - 24)) - 12;
       points.add(Offset(x, y));
     }
     final path = Path()..moveTo(points.first.dx, points.first.dy);
@@ -992,6 +1146,11 @@ class _LineChartPainter extends CustomPainter {
       ..lineTo(points.last.dx, size.height)
       ..lineTo(points.first.dx, size.height)
       ..close();
+
+    // Desenho da esquerda para a direita.
+    canvas.save();
+    canvas.clipRect(
+        Rect.fromLTWH(-6, -6, (size.width + 12) * progress, size.height + 12));
     canvas.drawPath(
       area,
       Paint()
@@ -1014,17 +1173,22 @@ class _LineChartPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
-    if (progress > .9) {
-      canvas.drawCircle(
-        points.last,
-        4.5,
-        Paint()..color = lineColor,
-      );
-      canvas.drawCircle(
-        points.last,
-        2,
-        Paint()..color = Colors.white,
-      );
+    canvas.restore();
+
+    final focus = hovered ?? (progress > .98 ? points.length - 1 : null);
+    if (hovered != null) {
+      final x = points[hovered!].dx;
+      final dash = Paint()
+        ..color = crosshairColor.withValues(alpha: .6)
+        ..strokeWidth = 1;
+      for (var y = 0.0; y < size.height; y += 6) {
+        canvas.drawLine(
+            Offset(x, y), Offset(x, math.min(y + 3, size.height)), dash);
+      }
+    }
+    if (focus != null) {
+      canvas.drawCircle(points[focus], 5.5, Paint()..color = lineColor);
+      canvas.drawCircle(points[focus], 2.5, Paint()..color = dotFill);
     }
   }
 
@@ -1033,7 +1197,8 @@ class _LineChartPainter extends CustomPainter {
       oldDelegate.values != values ||
       oldDelegate.lineColor != lineColor ||
       oldDelegate.gridColor != gridColor ||
-      oldDelegate.progress != progress;
+      oldDelegate.progress != progress ||
+      oldDelegate.hovered != hovered;
 }
 
 class _IncomeExpensePanel extends StatelessWidget {

@@ -177,6 +177,33 @@ class CardPurchase {
       installments == 0 ? 0 : paidInstallments.length / installments;
 }
 
+/// Pagamento integral de uma fatura do cartão, feito a partir de uma conta.
+class CardInvoicePayment {
+  const CardInvoicePayment({
+    required this.id,
+    required this.cardId,
+    required this.cycleClosingOn,
+    required this.amountInCents,
+    required this.accountId,
+    required this.transactionId,
+    required this.paidOn,
+    required this.createdAt,
+    this.installments = const {},
+  });
+
+  final String id;
+  final String cardId;
+  final DateTime cycleClosingOn;
+
+  /// Parcelas marcadas por este pagamento (id da compra → número da parcela).
+  final Map<String, int> installments;
+  final int amountInCents;
+  final String accountId;
+  final String transactionId;
+  final DateTime paidOn;
+  final DateTime createdAt;
+}
+
 enum InvestmentType { fixedIncome, stock, fund, etf, crypto, other }
 
 enum InvestmentRatePeriod { monthly, annual }
@@ -257,6 +284,8 @@ class FinanceCategory {
     required this.type,
     required this.createdAt,
     this.isSystem = false,
+    this.iconKey,
+    this.customIconPath,
   });
 
   final String id;
@@ -264,6 +293,12 @@ class FinanceCategory {
   final TransactionType type;
   final DateTime createdAt;
   final bool isSystem;
+
+  /// Ícone escolhido na galeria; `null` usa o ícone padrão pelo nome.
+  final String? iconKey;
+
+  /// Imagem própria, copiada para a pasta privada do app.
+  final String? customIconPath;
 }
 
 class FinanceSubcategory {
@@ -309,6 +344,8 @@ class Subscription {
     required this.category,
     required this.createdAt,
     this.isActive = true,
+    this.iconKey,
+    this.customIconPath,
   });
 
   final String id;
@@ -318,6 +355,12 @@ class Subscription {
   final String category;
   final DateTime createdAt;
   final bool isActive;
+
+  /// Plataforma do catálogo (ex.: 'netflix') ou ícone da galeria.
+  final String? iconKey;
+
+  /// Imagem própria, copiada para a pasta privada do app.
+  final String? customIconPath;
 }
 
 class SalaryAllocation {

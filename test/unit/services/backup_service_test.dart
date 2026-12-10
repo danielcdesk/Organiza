@@ -90,4 +90,14 @@ void main() {
     );
     expect(database.loadAccounts(), isEmpty);
   });
+
+  test('backup da versão anterior (schema 16) restaura sem faturas pagas', () {
+    final database = AppDatabase.openInMemory();
+    addTearDown(database.close);
+    final snapshot = database.exportSnapshot();
+    final tables = Map<String, Object?>.from(snapshot['tables']! as Map)
+      ..remove('card_invoice_payments');
+    database.restoreSnapshot({'schemaVersion': 16, 'tables': tables});
+    expect(database.loadCardInvoicePayments(), isEmpty);
+  });
 }

@@ -103,10 +103,68 @@ class CreditCardRules {
       for (var index = firstOutstanding;
           index <= purchase.installments;
           index++) {
+        // Parcelas pagas (manualmente ou por pagamento de fatura) liberam o limite.
+        if (purchase.paidInstallments.contains(index)) continue;
         total += installmentAmount(purchase, index);
       }
     }
     return total;
+  }
+
+  /// Parcela que cada compra do cartão tem na fatura que fecha em [closing]
+  /// (id da compra → número da parcela).
+  static Map<String, int> invoiceInstallments(
+    CreditCard card,
+    Iterable<CardPurchase> purchases,
+    DateTime closing,
+  ) =>
+      {
+        for (final purchase in purchases)
+          if (purchase.cardId == card.id)
+            if (installmentIndex(card, purchase, closing) case final index
+                when index >= 1 && index <= purchase.installments)
+              purchase.id: index,
+      };
+
+  /// Soma das parcelas ainda não pagas da fatura que fecha em [closing].
+  static int unpaidInvoiceTotal(
+    CreditCard card,
+    Iterable<CardPurchase> purchases,
+    DateTime closing,
+  ) {
+    final byId = {for (final purchase in purchases) purchase.id: purchase};
+    var total = 0;
+    invoiceInstallments(card, purchases, closing).forEach((id, index) {
+      final purchase = byId[id]!;
+      if (!purchase.paidInstallments.contains(index)) {
+        total += installmentAmount(purchase, index);
+      }
+    });
+    return total;
+  }
+
+  /// Fechamento da fatura mais antiga, até o ciclo atual, que ainda tem
+  /// parcelas não pagas. `null` quando não há nada a pagar.
+  static DateTime? oldestUnpaidInvoiceClosing(
+    CreditCard card,
+    Iterable<CardPurchase> purchases,
+    DateTime reference,
+  ) {
+    final current = currentCycleClosingDate(card, reference);
+    DateTime? oldest;
+    for (var back = 0; back < 48; back++) {
+      final closing =
+          _safeDate(current.year, current.month - back, card.closingDay);
+      if (unpaidInvoiceTotal(card, purchases, closing) > 0) oldest = closing;
+    }
+    return oldest;
+  }
+
+  /// Dia de vencimento da fatura que fecha em [closing].
+  static DateTime invoiceDueDate(CreditCard card, DateTime closing) {
+    final sameMonth = card.dueDay > card.closingDay;
+    return _safeDate(
+        closing.year, closing.month + (sameMonth ? 0 : 1), card.dueDay);
   }
 
   static int availableLimit(

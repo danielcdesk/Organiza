@@ -84,5 +84,8 @@ void main() {
     expect(store.hideValuesPreference, true);
     expect(() => store.saveThemePreference('invalid'), throwsArgumentError);
     expect(store.themePreference, 'dark');
+    store.saveThemePreference('gold');
+    store.reload();
+    expect(store.themePreference, 'gold');
   });
 }

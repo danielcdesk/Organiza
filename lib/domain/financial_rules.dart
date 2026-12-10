@@ -27,6 +27,36 @@ class FinancialRules {
     return balance;
   }
 
+  /// Entradas e saídas confirmadas de uma conta no mês de [month],
+  /// incluindo transferências recebidas e enviadas.
+  static ({int incoming, int outgoing}) accountMonthFlow(
+    String accountId,
+    Iterable<TransactionRecord> items,
+    DateTime month,
+  ) {
+    var incoming = 0;
+    var outgoing = 0;
+    for (final item in items) {
+      if (!item.isSettled ||
+          item.occurredOn.year != month.year ||
+          item.occurredOn.month != month.month) {
+        continue;
+      }
+      if (item.accountId == accountId) {
+        if (item.type == TransactionType.income) {
+          incoming += item.amountInCents;
+        } else {
+          outgoing += item.amountInCents;
+        }
+      }
+      if (item.type == TransactionType.transfer &&
+          item.destinationAccountId == accountId) {
+        incoming += item.amountInCents;
+      }
+    }
+    return (incoming: incoming, outgoing: outgoing);
+  }
+
   static int currentBalance(
     Iterable<Account> accounts,
     Iterable<TransactionRecord> transactions,

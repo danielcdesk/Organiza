@@ -7,6 +7,9 @@ import '../application/organiza_store.dart';
 import '../domain/financial_rules.dart';
 import '../domain/models.dart';
 import 'dialogs.dart' show parseMoney;
+import 'bank_widgets.dart';
+import 'dashboard_page.dart' show HeroPill, HeroSurface;
+import 'organiza_theme.dart';
 import 'shared_widgets.dart';
 import '../services/local_image_service.dart';
 
@@ -40,8 +43,43 @@ class _ShoppingPageState extends State<ShoppingPage> {
     _viewMode = widget.store.shoppingViewPreference;
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Future<void> _setPurchased(ShoppingItem item, bool value) async {
+    if (!value || widget.store.accounts.isEmpty) {
+      widget.store.setShoppingItemPurchased(item.id, value);
+      return;
+    }
+    final result = await showDialog<_PurchaseChoice>(
+      context: context,
+      builder: (_) => _PurchaseDialog(
+        item: item,
+        accounts: widget.store.accounts,
+      ),
+    );
+    if (!mounted || result == null) return;
+    if (result.accountId == null) {
+      widget.store.setShoppingItemPurchased(item.id, true);
+      return;
+    }
+    widget.store.purchaseShoppingItem(
+      id: item.id,
+      accountId: result.accountId!,
+      amountInCents: result.amountInCents,
+    );
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+      content: Text(
+          'Despesa de ${FinancialRules.formatBrl(result.amountInCents)} registrada em Compras.'),
+    ));
+  }
+
+  Future<void> _changeImage(ShoppingItem item) async {
+    final imagePath = await LocalImageService.pickAndStore();
+    if (imagePath != null) {
+      widget.store.setShoppingItemImage(item.id, imagePath);
+    }
+  }
+
+  /// Layout clássico: números em caixas e um quadro único de itens.
+  Widget _buildClassic(BuildContext context) {
     final items = widget.store.shoppingItems;
     final pending = items.where((item) => !item.isPurchased).toList()
       ..sort((a, b) {
@@ -107,7 +145,7 @@ class _ShoppingPageState extends State<ShoppingPage> {
         const SizedBox(height: 14),
         Panel(
           title: 'Seus itens',
-          subtitle: 'Marcar como comprado não registra uma transação.',
+          subtitle: 'Ao marcar como comprado, você pode registrar a despesa.',
           trailing: Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -160,8 +198,7 @@ class _ShoppingPageState extends State<ShoppingPage> {
                   ? _ShoppingGrid(
                       items: visible,
                       hideValues: widget.hideValues,
-                      onChanged: (item, value) =>
-                          widget.store.setShoppingItemPurchased(item.id, value),
+                      onChanged: _setPurchased,
                       onEdit: widget.onEdit,
                       onDelete: (item) => widget.onDelete(item.id),
                       onChangeImage: (item) async {
@@ -178,8 +215,7 @@ class _ShoppingPageState extends State<ShoppingPage> {
                           _ShoppingRow(
                             item: item,
                             hideValues: widget.hideValues,
-                            onChanged: (value) => widget.store
-                                .setShoppingItemPurchased(item.id, value),
+                            onChanged: (value) => _setPurchased(item, value),
                             onEdit: () => widget.onEdit(item),
                             onDelete: () => widget.onDelete(item.id),
                             onChangeImage: () async {
@@ -207,7 +243,156 @@ class _ShoppingPageState extends State<ShoppingPage> {
       ],
     );
   }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.store.classicLayout) return _buildClassic(context);
+    final tokens = OrganizaDesignTokens.of(context);
+    final items = widget.store.shoppingItems;
+    final pending = items.where((item) => !item.isPurchased).toList()
+      ..sort((a, b) {
+        final priority = b.priority.index.compareTo(a.priority.index);
+        return priority != 0 ? priority : b.createdAt.compareTo(a.createdAt);
+      });
+    final purchased = items.where((item) => item.isPurchased).toList();
+    final plannedTotal = pending.fold<int>(
+      0,
+      (total, item) => total + item.estimatedTotalInCents,
+    );
+    final highCount =
+        pending.where((item) => item.priority == ShoppingPriority.high).length;
+    // Grupos na ordem de exibição: prioridades da lista e, no fim, comprados.
+    final groups = <(String, List<ShoppingItem>)>[
+      if (_filter != 2)
+        for (final priority in ShoppingPriority.values.reversed)
+          (
+            _priorityName(priority),
+            pending.where((item) => item.priority == priority).toList(),
+          ),
+      if (_filter != 1) ('Comprados', purchased),
+    ].where((group) => group.$2.isNotEmpty).toList();
+
+    Widget groupBody(List<ShoppingItem> group) => _viewMode == 'cards'
+        ? _ShoppingGrid(
+            items: group,
+            hideValues: widget.hideValues,
+            onChanged: _setPurchased,
+            onEdit: widget.onEdit,
+            onDelete: (item) => widget.onDelete(item.id),
+            onChangeImage: _changeImage,
+          )
+        : _GroupBlock(
+            children: [
+              for (final item in group)
+                _ShoppingRow(
+                  item: item,
+                  hideValues: widget.hideValues,
+                  onChanged: (value) => _setPurchased(item, value),
+                  onEdit: () => widget.onEdit(item),
+                  onDelete: () => widget.onDelete(item.id),
+                  onChangeImage: () => _changeImage(item),
+                ),
+            ],
+          );
+
+    return ListView(
+      padding: pagePadding(context),
+      children: [
+        const PageHeading(
+          eyebrow: 'Organização de compras',
+          title: 'Lista de desejos',
+          description:
+              'Planeje o que comprar sem confundir intenção com despesa realizada.',
+        ),
+        const SizedBox(height: 24),
+        HeroSurface(
+          key: const Key('wishlist-hero'),
+          style: widget.store.heroStylePreference,
+          child: _WishlistHero(
+            plannedTotal: plannedTotal,
+            pendingCount: pending.length,
+            purchasedCount: purchased.length,
+            highCount: highCount,
+            hideValues: widget.hideValues,
+            onAdd: widget.onAdd,
+          ),
+        ),
+        SizedBox(height: tokens.spaceLg),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            SegmentedButton<int>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: 0, label: Text('Todos')),
+                ButtonSegment(value: 1, label: Text('Na lista')),
+                ButtonSegment(value: 2, label: Text('Comprados')),
+              ],
+              selected: {_filter},
+              onSelectionChanged: (value) =>
+                  setState(() => _filter = value.first),
+            ),
+            SegmentedButton<String>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(
+                    value: 'list',
+                    icon: Icon(Icons.view_list_rounded),
+                    label: Text('Lista')),
+                ButtonSegment(
+                    value: 'cards',
+                    icon: Icon(Icons.grid_view_rounded),
+                    label: Text('Cards')),
+              ],
+              selected: {_viewMode},
+              onSelectionChanged: (value) {
+                final next = value.first;
+                setState(() => _viewMode = next);
+                widget.store.saveShoppingViewPreference(next);
+              },
+            ),
+          ],
+        ),
+        SizedBox(height: tokens.spaceLg),
+        if (groups.isEmpty)
+          Panel(
+            title: 'Seus itens',
+            child: EmptyState(
+              icon: Icons.shopping_bag_outlined,
+              title: _filter == 0
+                  ? 'Sua lista está vazia'
+                  : 'Nenhum item nesta seleção',
+              description: _filter == 0
+                  ? 'Adicione um desejo ou uma compra planejada para começar.'
+                  : 'Alterne o filtro para ver os outros itens.',
+              actionLabel: _filter == 0 ? 'Adicionar item' : null,
+              onAction: _filter == 0 ? widget.onAdd : null,
+            ),
+          )
+        else
+          for (final (index, group) in groups.indexed) ...[
+            if (index > 0) SizedBox(height: tokens.spaceLg),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                '${group.$1} (${group.$2.length})',
+                style: Theme.of(context)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w600),
+              ),
+            ),
+            groupBody(group.$2),
+          ],
+      ],
+    );
+  }
 }
+
+// --- Layout clássico da Lista de desejos ---
 
 class _ShoppingMetric extends StatelessWidget {
   const _ShoppingMetric({
@@ -253,6 +438,122 @@ class _ShoppingMetric extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Card principal: quanto falta comprar e o atalho para adicionar.
+class _WishlistHero extends StatelessWidget {
+  const _WishlistHero({
+    required this.plannedTotal,
+    required this.pendingCount,
+    required this.purchasedCount,
+    required this.highCount,
+    required this.hideValues,
+    required this.onAdd,
+  });
+
+  final int plannedTotal;
+  final int pendingCount;
+  final int purchasedCount;
+  final int highCount;
+  final bool hideValues;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = OrganizaDesignTokens.of(context);
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Falta comprar',
+          style: theme.textTheme.labelLarge
+              ?.copyWith(color: muted, letterSpacing: .3),
+        ),
+        SizedBox(height: tokens.spaceSm),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            hideValues ? '••••••' : FinancialRules.formatBrl(plannedTotal),
+            key: const Key('wishlist-total'),
+            style: theme.textTheme.displaySmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              letterSpacing: -1.4,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+        SizedBox(height: tokens.spaceXs),
+        Text(
+          'em $pendingCount ${pendingCount == 1 ? 'item' : 'itens'} na lista',
+          style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+        ),
+        SizedBox(height: tokens.spaceMd),
+        Wrap(
+          spacing: tokens.spaceSm,
+          runSpacing: tokens.spaceSm,
+          children: [
+            HeroPill(
+              label: 'Comprados',
+              value: '$purchasedCount',
+              color: tokens.positive,
+            ),
+            if (highCount > 0)
+              HeroPill(
+                label: 'Prioridade alta',
+                value: '$highCount',
+                color: tokens.warning,
+              ),
+          ],
+        ),
+        SizedBox(height: tokens.spaceLg),
+        BankActionButton(
+          icon: Icons.add_rounded,
+          label: 'Adicionar item',
+          primary: true,
+          onPressed: onAdd,
+        ),
+        SizedBox(height: tokens.spaceMd),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.info_outline_rounded, size: 16, color: muted),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'O valor é só uma estimativa. Ao marcar como comprado, você pode registrar a despesa real em Finanças.',
+                style: theme.textTheme.bodySmall?.copyWith(color: muted),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Bloco com borda para os itens de um grupo na visão em lista.
+class _GroupBlock extends StatelessWidget {
+  const _GroupBlock({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = OrganizaDesignTokens.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 0),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(tokens.radiusMd),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Column(children: children),
     );
   }
 }
@@ -440,7 +741,7 @@ class _WishlistCardState extends State<_WishlistCard> {
                               style: TextStyle(
                                   color: Colors.white,
                                   fontSize: 11,
-                                  fontWeight: FontWeight.w800)),
+                                  fontWeight: FontWeight.w600)),
                         ),
                       ),
                   ],
@@ -457,7 +758,7 @@ class _WishlistCardState extends State<_WishlistCard> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w600,
                       decoration:
                           item.isPurchased ? TextDecoration.lineThrough : null,
                     ),
@@ -483,7 +784,7 @@ class _WishlistCardState extends State<_WishlistCard> {
                               ? '••••••'
                               : FinancialRules.formatBrl(
                                   item.estimatedTotalInCents),
-                          style: const TextStyle(fontWeight: FontWeight.w800),
+                          style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                     ],
                   ),
@@ -768,14 +1069,11 @@ class _ShoppingDialogState extends State<ShoppingDialog> {
                 ),
               ),
               const SizedBox(height: 4),
-              OutlinedButton.icon(
-                onPressed: _pickImage,
-                icon: Icon(_imagePath == null
-                    ? Icons.add_photo_alternate_outlined
-                    : Icons.check_circle_outline),
-                label: Text(_imagePath == null
-                    ? 'Adicionar foto (opcional)'
-                    : 'Foto adicionada'),
+              UploadDropzone(
+                onPick: _pickImage,
+                imagePath: _imagePath,
+                title: 'Adicionar foto (opcional)',
+                icon: Icons.add_photo_alternate_outlined,
               ),
               if (_error != null) ...[
                 const SizedBox(height: 12),
@@ -824,4 +1122,118 @@ class _ShoppingDialogState extends State<ShoppingDialog> {
     final imagePath = await LocalImageService.pickAndStore();
     if (imagePath != null && mounted) setState(() => _imagePath = imagePath);
   }
+}
+
+class _PurchaseChoice {
+  const _PurchaseChoice({this.accountId, this.amountInCents = 0});
+
+  /// Nulo quando a pessoa só quer marcar como comprado.
+  final String? accountId;
+  final int amountInCents;
+}
+
+class _PurchaseDialog extends StatefulWidget {
+  const _PurchaseDialog({required this.item, required this.accounts});
+
+  final ShoppingItem item;
+  final List<Account> accounts;
+
+  @override
+  State<_PurchaseDialog> createState() => _PurchaseDialogState();
+}
+
+class _PurchaseDialogState extends State<_PurchaseDialog> {
+  late final TextEditingController _amount;
+  late String _accountId = widget.accounts.first.id;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final estimate = widget.item.estimatedTotalInCents;
+    _amount = TextEditingController(
+      text: estimate <= 0
+          ? ''
+          : FinancialRules.formatBrl(estimate).replaceAll('R\$', '').trim(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  void _register() {
+    final cents = parseMoney(_amount.text);
+    if (cents == null || cents <= 0) {
+      setState(() => _error = 'Informe quanto você pagou.');
+      return;
+    }
+    Navigator.pop(
+      context,
+      _PurchaseChoice(accountId: _accountId, amountInCents: cents),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Registrar a compra?'),
+        content: SizedBox(
+          width: 380,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Lance "${widget.item.name}" como despesa paga em Compras.',
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                key: const Key('purchase-amount'),
+                controller: _amount,
+                autofocus: true,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  labelText: 'Valor pago',
+                  prefixText: 'R\$ ',
+                  errorText: _error,
+                ),
+                onSubmitted: (_) => _register(),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                key: const Key('purchase-account'),
+                initialValue: _accountId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Conta'),
+                items: [
+                  for (final account in widget.accounts)
+                    DropdownMenuItem(
+                      value: account.id,
+                      child:
+                          Text(account.name, overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value != null) setState(() => _accountId = value);
+                },
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            key: const Key('purchase-only-mark'),
+            onPressed: () => Navigator.pop(context, const _PurchaseChoice()),
+            child: const Text('Só marcar'),
+          ),
+          FilledButton(
+            key: const Key('purchase-register'),
+            onPressed: _register,
+            child: const Text('Registrar despesa'),
+          ),
+        ],
+      );
 }
