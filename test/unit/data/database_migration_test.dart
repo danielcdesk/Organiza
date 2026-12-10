@@ -233,4 +233,53 @@ void main() {
     expect(
         database.loadSubscriptions().single.customIconPath, 'C:/x/icone.png');
   });
+
+  test('banco migrado da versão 1 aceita apagar os dados financeiros', () {
+    final database = AppDatabase.openInMemoryFromVersion1ForTest();
+    addTearDown(database.close);
+    database.insertCreditCard(CreditCard(
+      id: 'card-v15',
+      name: 'Cartão',
+      brand: CardBrand.visa,
+      lastFour: '4242',
+      limitInCents: 500000,
+      closingDay: 10,
+      dueDay: 17,
+      colorValue: 0xFF245943,
+      createdAt: DateTime(2026, 10, 1),
+    ));
+    database.insertAccount(Account(
+      id: 'account-pay',
+      name: 'Conta',
+      openingBalanceInCents: 100000,
+      createdAt: DateTime(2026, 10, 1),
+    ));
+    database.insertCardInvoicePayment(CardInvoicePayment(
+      id: 'pay-1',
+      cardId: 'card-v15',
+      cycleClosingOn: DateTime(2026, 10, 10),
+      amountInCents: 5000,
+      accountId: 'account-pay',
+      transactionId: 'tx-1',
+      paidOn: DateTime(2026, 10, 15),
+      createdAt: DateTime(2026, 10, 15),
+    ));
+    database.savePreference('profile_name', 'Ana');
+    database.savePreference('profile_income_cents', '500000');
+    database.savePreference('theme', 'gold');
+
+    database.resetFinancialData();
+
+    expect(database.loadCardPurchases(), isEmpty);
+    expect(database.loadCardInvoicePayments(), isEmpty);
+    expect(database.loadCreditCards(), isEmpty);
+    expect(database.loadAccounts(), isEmpty);
+    expect(database.loadGoalCategories(), contains('Reserva'));
+    expect(database.loadFinanceCategories(), isNotEmpty);
+    expect(database.loadSalaryAllocation().essentialsPercent, 50);
+    expect(database.loadPreference('profile_income_cents'), isNull);
+    expect(database.loadPreference('profile_name'), 'Ana');
+    expect(database.loadPreference('theme'), 'gold');
+    expect(database.schemaVersion, 18);
+  });
 }

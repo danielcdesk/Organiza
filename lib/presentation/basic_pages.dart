@@ -1275,8 +1275,9 @@ class _FinanceFilterBar extends StatelessWidget {
           OutlinedButton.icon(
             onPressed: onSort,
             icon: const Icon(Icons.sort_rounded),
-            label: Text(
-                largestFirst ? 'Maior valor primeiro' : 'Mais recentes primeiro'),
+            label: Text(largestFirst
+                ? 'Maior valor primeiro'
+                : 'Mais recentes primeiro'),
           ),
           if (!searchOpen)
             IconButton.outlined(
@@ -2236,8 +2237,8 @@ class _PlanHero extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final over = available < 0;
-    final muted = theme.textTheme.bodyMedium
-        ?.copyWith(color: scheme.onSurfaceVariant);
+    final muted =
+        theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2292,7 +2293,8 @@ class _PlanHero extends StatelessWidget {
                       ? scheme.error
                       : tokens.warning,
             ),
-            HeroPill(label: 'Gasto', value: money(spent), color: scheme.primary),
+            HeroPill(
+                label: 'Gasto', value: money(spent), color: scheme.primary),
             if (overCount > 0)
               HeroPill(
                 label: 'Acima do limite',
@@ -3231,7 +3233,11 @@ class SettingsPage extends StatelessWidget {
       this.sidebarTransparent = false,
       this.onSidebarTransparentChanged,
       this.classicLayout = false,
-      this.onClassicLayoutChanged});
+      this.onClassicLayoutChanged,
+      this.onResetFinancialData});
+
+  /// Abre o fluxo de apagar os dados financeiros (com cópia de segurança).
+  final Future<void> Function()? onResetFinancialData;
 
   final bool sidebarTransparent;
   final ValueChanged<bool>? onSidebarTransparentChanged;
@@ -3477,6 +3483,29 @@ class SettingsPage extends StatelessWidget {
                 ],
               ),
             ),
+            if (onResetFinancialData != null) ...[
+              const SizedBox(height: 14),
+              Panel(
+                title: 'Zona de perigo',
+                subtitle: 'Apaga contas, lançamentos, cartões, metas, desejos, '
+                    'tarefas e divisões. Perfil, pet, tema e layout ficam. '
+                    'Uma cópia protegida é salva antes.',
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('reset-financial-data'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Theme.of(context).colorScheme.error,
+                      side: BorderSide(
+                          color: Theme.of(context).colorScheme.error),
+                    ),
+                    onPressed: () => onResetFinancialData!(),
+                    icon: const Icon(Icons.delete_forever_outlined),
+                    label: const Text('Apagar dados financeiros'),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       );

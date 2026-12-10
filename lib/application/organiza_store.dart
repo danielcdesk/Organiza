@@ -235,6 +235,21 @@ class OrganizaStore extends ChangeNotifier {
     return safetyCopy;
   }
 
+  /// Apaga lançamentos, contas, cartões, metas, desejos, tarefas, limites e
+  /// divisões. Perfil (nome e foto), pet, tema e layout continuam iguais.
+  void resetFinancialData() {
+    _repository.resetFinancialData();
+    reload();
+  }
+
+  /// Salva uma cópia protegida por [password] e só então apaga os dados
+  /// financeiros. Devolve o arquivo da cópia para o usuário poder voltar atrás.
+  Future<File> resetFinancialDataWithSafetyCopy(String password) async {
+    final safetyCopy = await exportEncryptedBackup(password);
+    resetFinancialData();
+    return safetyCopy;
+  }
+
   void reload() {
     accounts = _repository.loadAccounts();
     transactions = _repository.loadTransactions();
