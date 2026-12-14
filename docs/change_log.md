@@ -1,5 +1,13 @@
 # Registro de mudanças
 
+## 2026-12-14 — Contas de investimento
+
+- No cadastro e na edição de conta há a escolha **Conta corrente / Investimento**. As contas que já existiam continuam como conta corrente.
+- Contas de investimento ficam **fora do saldo disponível**: não entram no saldo da Visão geral, no "disponível" descontadas as contas a pagar, nem na previsão de saldo.
+- Transferir da conta corrente para a de investimento continua sendo uma transferência: o saldo disponível cai e o investido sobe, sem virar despesa.
+- Em Contas, a tela se divide em "Contas do dia a dia" e "Contas de investimento", com o total investido e um selo "Fora do saldo disponível". Em "Suas contas", na Visão geral, essas contas aparecem com a marca "investimento".
+- Banco no schema 19: nova coluna `accounts.account_kind` (`checking` ou `investment`, padrão `checking`). Backups do schema 18 restauram as contas como conta corrente.
+
 ## 2026-12-10 — Apagar dados financeiros
 
 - Nova área **"Zona de perigo"** no fim de Configurações, com o botão "Apagar dados financeiros".

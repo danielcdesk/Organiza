@@ -69,7 +69,7 @@ void main() {
       createdAt: now,
     ));
 
-    expect(database.schemaVersion, 18);
+    expect(database.schemaVersion, 19);
     expect(database.loadAccounts().single.name, 'Principal');
     expect(
         database.loadAccounts().single.institution, AccountInstitution.generic);
@@ -121,7 +121,7 @@ void main() {
     final database = AppDatabase.openInMemoryFromVersion15ForTest();
     addTearDown(database.close);
 
-    expect(database.schemaVersion, 18);
+    expect(database.schemaVersion, 19);
     expect(database.loadCardPurchases().single.description, 'Notebook');
     expect(database.loadCardPurchases().single.paidInstallments, isEmpty);
     database.setCardPurchaseInstallmentsPaid(
@@ -135,7 +135,7 @@ void main() {
   test('migração 17 cria pagamentos de fatura únicos por ciclo', () {
     final legacy = AppDatabase.openInMemoryFromVersion15ForTest();
     addTearDown(legacy.close);
-    expect(legacy.schemaVersion, 18);
+    expect(legacy.schemaVersion, 19);
     expect(legacy.loadCardInvoicePayments(), isEmpty);
 
     final database = AppDatabase.openInMemory();
@@ -192,7 +192,7 @@ void main() {
   test('migração 18 adiciona ícones a categorias e assinaturas', () {
     final legacy = AppDatabase.openInMemoryFromVersion15ForTest();
     addTearDown(legacy.close);
-    expect(legacy.schemaVersion, 18);
+    expect(legacy.schemaVersion, 19);
 
     final database = AppDatabase.openInMemory();
     addTearDown(database.close);
@@ -280,6 +280,6 @@ void main() {
     expect(database.loadPreference('profile_income_cents'), isNull);
     expect(database.loadPreference('profile_name'), 'Ana');
     expect(database.loadPreference('theme'), 'gold');
-    expect(database.schemaVersion, 18);
+    expect(database.schemaVersion, 19);
   });
 }

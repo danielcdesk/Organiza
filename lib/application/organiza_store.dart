@@ -273,7 +273,13 @@ class OrganizaStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  int get balance => FinancialRules.currentBalance(accounts, transactions);
+  /// Saldo disponível: soma só as contas do dia a dia. Contas de
+  /// investimento ficam de fora (veja [investmentAccountsBalance]).
+  int get balance => FinancialRules.spendableBalance(accounts, transactions);
+  int get investmentAccountsBalance =>
+      FinancialRules.investmentAccountsBalance(accounts, transactions);
+  List<Account> get spendingAccounts =>
+      accounts.where((account) => !account.isInvestment).toList();
   int get incomes =>
       FinancialRules.monthTotal(transactions, _now, TransactionType.income);
   int get expenses =>
@@ -589,6 +595,7 @@ class OrganizaStore extends ChangeNotifier {
     AccountInstitution institution = AccountInstitution.generic,
     String? customInstitutionName,
     String? customIconKey,
+    AccountKind kind = AccountKind.checking,
   }) {
     final cleanName = name.trim();
     if (cleanName.isEmpty) throw ArgumentError('Informe o nome da conta.');
@@ -606,6 +613,7 @@ class OrganizaStore extends ChangeNotifier {
       customInstitutionName:
           cleanInstitutionName?.isEmpty == true ? null : cleanInstitutionName,
       customIconKey: customIconKey,
+      kind: kind,
     ));
     reload();
   }
@@ -617,6 +625,7 @@ class OrganizaStore extends ChangeNotifier {
     required AccountInstitution institution,
     String? customInstitutionName,
     String? customIconKey,
+    AccountKind? kind,
   }) {
     final account = accounts.where((item) => item.id == id).firstOrNull;
     if (account == null) throw ArgumentError('Conta não encontrada.');
@@ -639,6 +648,7 @@ class OrganizaStore extends ChangeNotifier {
         customInstitutionName:
             cleanInstitutionName?.isEmpty == true ? null : cleanInstitutionName,
         customIconKey: customIconKey,
+        kind: kind ?? account.kind,
       );
       _repository.updateAccountOpeningBalance(
           id, account.openingBalanceInCents + currentBalanceInCents - actual);

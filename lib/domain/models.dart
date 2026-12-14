@@ -22,6 +22,10 @@ enum AccountInstitution {
   custom,
 }
 
+/// Conta do dia a dia ([checking]) ou de investimento. Contas de
+/// investimento ficam fora do saldo disponível para gastar.
+enum AccountKind { checking, investment }
+
 class Account {
   const Account({
     required this.id,
@@ -31,11 +35,14 @@ class Account {
     this.institution = AccountInstitution.generic,
     this.customInstitutionName,
     this.customIconKey,
+    this.kind = AccountKind.checking,
   });
 
   final String id;
   final String name;
   final int openingBalanceInCents;
+  final AccountKind kind;
+  bool get isInvestment => kind == AccountKind.investment;
   final DateTime createdAt;
   final AccountInstitution institution;
   final String? customInstitutionName;

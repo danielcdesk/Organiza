@@ -12,7 +12,7 @@ class AppDatabase {
   AppDatabase._(this._database);
 
   final Database _database;
-  static const _schemaVersion = 18;
+  static const _schemaVersion = 19;
 
   /// Backups de versões anteriores continuam restauráveis enquanto só
   /// diferirem por tabelas novas, listadas em [_tableIntroducedIn].
@@ -604,6 +604,16 @@ class AppDatabase {
       }
       _database.execute('PRAGMA user_version = 18');
     }
+    if (current < 19) {
+      // Tipo da conta: 'checking' (dia a dia) ou 'investment'. Idempotente.
+      final columns = _tableColumns('accounts');
+      if (columns.isNotEmpty && !columns.contains('account_kind')) {
+        _database.execute('''ALTER TABLE accounts ADD COLUMN account_kind TEXT
+            NOT NULL DEFAULT 'checking'
+            CHECK(account_kind IN ('checking', 'investment'))''');
+      }
+      _database.execute('PRAGMA user_version = 19');
+    }
   }
 
   static Future<Directory> _applicationDataDirectory() async {
@@ -791,6 +801,9 @@ class AppDatabase {
                 AccountInstitution.values.byName(row['institution'] as String),
             customInstitutionName: row['custom_institution_name'] as String?,
             customIconKey: row['custom_icon_key'] as String?,
+            kind: row['account_kind'] == 'investment'
+                ? AccountKind.investment
+                : AccountKind.checking,
           ))
       .toList();
 
@@ -1142,8 +1155,8 @@ class AppDatabase {
   void insertAccount(Account account) => _database.execute(
         '''INSERT INTO accounts(
           id, name, opening_balance_cents, created_at, institution,
-          custom_institution_name, custom_icon_key
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)''',
+          custom_institution_name, custom_icon_key, account_kind
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)''',
         [
           account.id,
           account.name,
@@ -1152,6 +1165,7 @@ class AppDatabase {
           account.institution.name,
           account.customInstitutionName,
           account.customIconKey,
+          account.kind.name,
         ],
       );
 
@@ -1161,12 +1175,21 @@ class AppDatabase {
     required AccountInstitution institution,
     String? customInstitutionName,
     String? customIconKey,
+    AccountKind kind = AccountKind.checking,
   }) =>
       _database.execute(
         '''UPDATE accounts SET
-          name = ?, institution = ?, custom_institution_name = ?, custom_icon_key = ?
+          name = ?, institution = ?, custom_institution_name = ?,
+          custom_icon_key = ?, account_kind = ?
         WHERE id = ?''',
-        [name, institution.name, customInstitutionName, customIconKey, id],
+        [
+          name,
+          institution.name,
+          customInstitutionName,
+          customIconKey,
+          kind.name,
+          id,
+        ],
       );
 
   void updateAccountOpeningBalance(String id, int cents) => _database.execute(

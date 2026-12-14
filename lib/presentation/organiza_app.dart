@@ -641,6 +641,7 @@ class _OrganizaShellState extends State<OrganizaShell> {
         institution: value.institution,
         customInstitutionName: value.customInstitutionName,
         customIconKey: value.customIconKey,
+        kind: value.kind,
       );
     } on ArgumentError catch (error) {
       _showError(
@@ -688,6 +689,7 @@ class _OrganizaShellState extends State<OrganizaShell> {
         institution: value.institution,
         customInstitutionName: value.customInstitutionName,
         customIconKey: value.customIconKey,
+        kind: value.kind,
       );
     } on ArgumentError catch (error) {
       _showError(

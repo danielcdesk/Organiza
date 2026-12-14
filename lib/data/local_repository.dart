@@ -42,6 +42,7 @@ class LocalRepository {
     required AccountInstitution institution,
     String? customInstitutionName,
     String? customIconKey,
+    AccountKind kind = AccountKind.checking,
   }) =>
       _database.updateAccountDetails(
         id: id,
@@ -49,6 +50,7 @@ class LocalRepository {
         institution: institution,
         customInstitutionName: customInstitutionName,
         customIconKey: customIconKey,
+        kind: kind,
       );
   void updateSubscription(Subscription item) =>
       _database.updateSubscription(item);

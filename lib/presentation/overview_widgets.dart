@@ -70,8 +70,10 @@ class _BalanceProjectionCardState extends State<BalanceProjectionCard> {
     final hasData = widget.store.accounts.isNotEmpty ||
         widget.store.transactions.isNotEmpty ||
         widget.store.salarySchedules.isNotEmpty;
+    // Só contas do dia a dia: dinheiro investido não entra na previsão do
+    // que dá para gastar.
     final projection = BalanceProjection.calculate(
-      accounts: widget.store.accounts,
+      accounts: widget.store.spendingAccounts,
       transactions: widget.store.transactions,
       salaries: widget.store.salarySchedules,
       clock: widget.store.clock,
