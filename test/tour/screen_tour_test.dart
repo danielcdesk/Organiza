@@ -182,6 +182,7 @@ void main() {
     'Relatórios',
     'Assinaturas',
     'Lista de desejos',
+    'Calculadoras',
     'Configurações',
   ];
 

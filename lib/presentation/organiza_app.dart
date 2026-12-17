@@ -13,6 +13,7 @@ import '../domain/models.dart';
 import '../domain/financial_rules.dart';
 import 'bank_widgets.dart';
 import 'basic_pages.dart';
+import 'calculators_page.dart';
 import 'cards_page.dart';
 import 'subscriptions_page.dart';
 import 'dashboard_page.dart';
@@ -133,6 +134,7 @@ class _OrganizaShellState extends State<OrganizaShell> {
     _PageDefinition('Configurações', OrganizaIconName.settings),
     _PageDefinition('Assinaturas', OrganizaIconName.subscriptions),
     _PageDefinition('Lista de desejos', OrganizaIconName.shopping),
+    _PageDefinition('Calculadoras', OrganizaIconName.calculators),
   ];
 
   @override
@@ -376,7 +378,7 @@ class _OrganizaShellState extends State<OrganizaShell> {
                     _mobileDrawerSection('INÍCIO', [0]),
                     _mobileDrawerSection('FINANÇAS', [1, 2, 3, 5, 10]),
                     _mobileDrawerSection('ORGANIZAÇÃO', [6, 7, 11]),
-                    _mobileDrawerSection('ANÁLISE', [8]),
+                    _mobileDrawerSection('ANÁLISE', [8, 12]),
                     _mobileDrawerSection('PREFERÊNCIAS', [9]),
                   ])),
                 ],
@@ -453,6 +455,7 @@ class _OrganizaShellState extends State<OrganizaShell> {
         6 => Icons.checklist_rounded,
         8 => Icons.bar_chart_rounded,
         11 => Icons.shopping_bag_outlined,
+        12 => Icons.calculate_outlined,
         _ => Icons.more_horiz_rounded,
       };
 
@@ -615,6 +618,7 @@ class _OrganizaShellState extends State<OrganizaShell> {
             onEdit: _editShoppingItem,
             onDelete: _deleteShoppingItem,
           ),
+        12 => const CalculatorsPage(),
         _ => ComingSoonPage(title: _pages[_page].label),
       };
 
@@ -1495,7 +1499,7 @@ class _Sidebar extends StatelessWidget {
                 _label(context, 'ORGANIZAÇÃO'),
                 _section(context, [6, 7, 11]),
                 _label(context, 'ANÁLISE'),
-                _section(context, [8]),
+                _section(context, [8, 12]),
               ])),
               if (!collapsed)
                 Padding(

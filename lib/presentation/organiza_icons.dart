@@ -17,6 +17,7 @@ enum OrganizaIconName {
   settings,
   subscriptions,
   shopping,
+  calculators,
   add,
 }
 
@@ -60,6 +61,7 @@ const _label = <OrganizaIconName, String>{
   OrganizaIconName.settings: 'Configurações',
   OrganizaIconName.subscriptions: 'Assinaturas',
   OrganizaIconName.shopping: 'Lista de desejos',
+  OrganizaIconName.calculators: 'Calculadoras',
   OrganizaIconName.add: 'Novo lançamento',
 };
 
@@ -88,6 +90,8 @@ const _svg = <OrganizaIconName, String>{
       '<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 11A8.1 8.1 0 0 0 4.5 9M4 5v4h4m-4 4a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"/></svg>',
   OrganizaIconName.shopping:
       '<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M6.331 8H17.67a2 2 0 0 1 1.977 2.304l-1.255 8.152A3 3 0 0 1 15.426 21H8.574a3 3 0 0 1-2.965-2.544l-1.255-8.152A2 2 0 0 1 6.331 8"/><path d="M9 11V6a3 3 0 0 1 6 0v5"/></g></svg>',
+  OrganizaIconName.calculators:
+      '<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M8 8a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1zm0 6v.01m4-.01v.01m4-.01v.01M8 17v.01m4-.01v.01m4-.01v.01"/></g></svg>',
   OrganizaIconName.add:
       '<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0m6 0h6m-3-3v6"/></svg>',
 };
