@@ -1,5 +1,15 @@
 # Registro de mudanças
 
+## 2026-12-17 — Calculadoras
+
+- Nova aba **Calculadoras**, em "Análise" no menu lateral e na gaveta do celular, com quatro modos:
+  - **Calculadora:** soma, subtração, multiplicação, divisão, porcentagem, trocar sinal, apagar e limpar. No computador também funciona pelo teclado (números, `+ - * /`, `%`, Enter, Backspace e Esc).
+  - **Juros compostos:** valor inicial, aporte mensal, taxa ao mês ou ao ano e período em meses ou anos. Mostra o valor total final, o total investido, o total em juros, um gráfico "Investido x juros" e a tabela mês a mês. A taxa anual vira mensal equivalente, (1 + a)^(1/12) − 1, e o aporte entra no fim de cada mês, depois dos juros.
+  - **Poupança:** a mesma simulação com o rendimento da poupança. Com a Selic acima de 8,5% ao ano, rende 0,5% ao mês + TR. Com a Selic até 8,5%, rende 70% da Selic, mensalizada, + TR. A Selic e a TR são digitadas pelo usuário; o app não busca taxas na internet.
+  - **Retiradas:** a partir de um saldo que continua rendendo, mostra a renda mensal que não consome o saldo (viver de renda). Com um prazo informado, mostra a retirada que zera o saldo no fim desse prazo. Com uma retirada informada, mostra quanto tempo o dinheiro dura, o saldo que sobra, o total retirado, o gráfico do saldo e a tabela mês a mês.
+- As contas ficam em `lib/domain/calculators.dart`, em funções puras com dinheiro em centavos. Nada é salvo no banco.
+- Calculadoras ainda não pode ser escolhida como atalho da barra inferior do celular.
+
 ## 2026-12-14 — Contas de investimento
 
 - No cadastro e na edição de conta há a escolha **Conta corrente / Investimento**. As contas que já existiam continuam como conta corrente.

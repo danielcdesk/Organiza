@@ -59,6 +59,7 @@ void main() {
       'Configurações',
       'Assinaturas',
       'Lista de desejos',
+      'Calculadoras',
     ]) {
       await tester.tap(find.byTooltip('Abrir navegação'));
       await tester.pumpAndSettle();
