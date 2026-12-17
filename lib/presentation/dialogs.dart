@@ -430,38 +430,21 @@ class _AccountDialogState extends State<AccountDialog> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                SizedBox(
-                  width: double.infinity,
-                  child: SegmentedButton<AccountKind>(
-                    segments: const [
-                      ButtonSegment(
-                        value: AccountKind.checking,
-                        icon: Icon(Icons.account_balance_wallet_outlined),
-                        label: Text('Conta corrente',
-                            key: ValueKey('account-kind-checking')),
-                      ),
-                      ButtonSegment(
-                        value: AccountKind.investment,
-                        icon: Icon(Icons.trending_up_rounded),
-                        label: Text('Investimento',
-                            key: ValueKey('account-kind-investment')),
-                      ),
-                    ],
-                    selected: {_kind},
-                    showSelectedIcon: false,
-                    onSelectionChanged: (value) =>
-                        setState(() => _kind = value.single),
-                  ),
-                ),
-                if (_kind == AccountKind.investment) ...[
-                  const SizedBox(height: 8),
-                  Text(
+                CheckboxListTile(
+                  key: const ValueKey('account-kind-investment'),
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: _kind == AccountKind.investment,
+                  onChanged: (checked) => setState(() => _kind =
+                      checked == true
+                          ? AccountKind.investment
+                          : AccountKind.checking),
+                  title: const Text('Conta de investimento'),
+                  subtitle: const Text(
                     'Fica fora do saldo disponível para gastar. Use '
                     'transferências para guardar ou resgatar dinheiro.',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
-                ],
+                ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<AccountInstitution>(
                   initialValue: _institution,

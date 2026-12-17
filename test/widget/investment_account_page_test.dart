@@ -48,14 +48,14 @@ void main() {
     await tester.tap(find.text('abrir'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Conta corrente'), findsOneWidget);
-    expect(find.text('Investimento'), findsOneWidget);
-    expect(find.textContaining('Fica fora do saldo disponível'), findsNothing);
+    CheckboxListTile checkbox() => tester.widget<CheckboxListTile>(
+        find.byKey(const ValueKey('account-kind-investment')));
+    expect(find.text('Conta de investimento'), findsOneWidget);
+    expect(checkbox().value, isFalse);
 
     await tester.tap(find.byKey(const ValueKey('account-kind-investment')));
     await tester.pumpAndSettle();
-    expect(
-        find.textContaining('Fica fora do saldo disponível'), findsOneWidget);
+    expect(checkbox().value, isTrue);
 
     await tester.enterText(find.widgetWithText(TextField, 'Nome'), 'Corretora');
     await tester.tap(find.text('Salvar conta'));
@@ -76,9 +76,9 @@ void main() {
         kind: AccountKind.investment,
       ),
     );
-    final segmented = tester.widget<SegmentedButton<AccountKind>>(
-        find.byType(SegmentedButton<AccountKind>));
-    expect(segmented.selected, {AccountKind.investment});
+    final checkbox = tester.widget<CheckboxListTile>(
+        find.byKey(const ValueKey('account-kind-investment')));
+    expect(checkbox.value, isTrue);
   });
 
   for (final width in [1280.0, 390.0]) {
