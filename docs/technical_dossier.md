@@ -208,7 +208,7 @@ O banco persistente fica no diretório privado de suporte da aplicação, separa
 
 ## 6. Banco SQLite e migrações
 
-O schema atual no código é a versão **19** (16: controle de parcelas pagas; 17: `card_invoice_payments`, pagamentos de fatura com as parcelas que cada um marcou; 18: colunas `icon_key` e `custom_icon_path` em `finance_categories` e `subscriptions`, para ícones da galeria, logotipos de plataformas e imagens próprias copiadas para a pasta privada; 19: `accounts.account_kind`, `checking` ou `investment`, para separar contas de investimento do saldo disponível). Backups do schema 16 são aceitos na restauração; a tabela nova fica vazia. As migrações são incrementais e não removem dados históricos.
+O schema atual no código é a versão **20** (16: controle de parcelas pagas; 17: `card_invoice_payments`, pagamentos de fatura com as parcelas que cada um marcou; 18: colunas `icon_key` e `custom_icon_path` em `finance_categories` e `subscriptions`, para ícones da galeria, logotipos de plataformas e imagens próprias copiadas para a pasta privada; 19: `accounts.account_kind`, `checking` ou `investment`, para separar contas de investimento do saldo disponível; 20: categoria de despesa padrão "Assinaturas", cujas subcategorias não são gravadas: o `OrganizaStore` as monta a partir das assinaturas cadastradas). Backups do schema 16 são aceitos na restauração; a tabela nova fica vazia. As migrações são incrementais e não removem dados históricos.
 
 | Versão | Alteração |
 |---:|---|
@@ -383,7 +383,7 @@ O fluxo integrado está em `integration_test/first_use_flow_test.dart` e cobre p
 - Não há golden tests para proteger o visual desktop/mobile.
 - Não há benchmark com o volume-alvo de 10.000 transações e 1.000 tarefas.
 - A cobertura de acessibilidade está baseada em semântica pontual e testes de presença; não há auditoria automatizada de contraste, leitor de tela ou navegação por teclado em todas as telas.
-- A documentação histórica de releases ainda pode citar contagens antigas; o código atual está no schema 19 e a suíte atual contém 223 testes (2026-12-14, contas de investimento).
+- A documentação histórica de releases ainda pode citar contagens antigas; o código atual está no schema 20 e a suíte atual contém 228 testes (2026-12-17, categoria Assinaturas).
 
 ## 12. Build, distribuição e organização de artefatos
 

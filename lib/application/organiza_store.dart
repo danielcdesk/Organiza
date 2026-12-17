@@ -267,10 +267,52 @@ class OrganizaStore extends ChangeNotifier {
     salaryAllocationBuckets = _loadSalaryAllocationBuckets();
     financialGoals = _repository.loadFinancialGoals();
     financeCategories = _repository.loadFinanceCategories();
-    financeSubcategories = _repository.loadFinanceSubcategories();
+    financeSubcategories = withSubscriptionSubcategories(
+      financeCategories,
+      _repository.loadFinanceSubcategories(),
+      subscriptions,
+    );
     goalCategories = _repository.loadGoalCategories();
     mobileQuickPages = _repository.loadMobileQuickPages();
     notifyListeners();
+  }
+
+  /// Nome da categoria de despesa cujas subcategorias são as assinaturas.
+  static const subscriptionsCategoryName = 'Assinaturas';
+
+  /// Acrescenta cada assinatura como subcategoria da categoria de despesa
+  /// "Assinaturas". Não são gravadas no banco: seguem a lista de
+  /// assinaturas, então criar, renomear ou excluir uma assinatura já
+  /// atualiza as opções. Nomes já existentes na categoria não se repetem.
+  static List<FinanceSubcategory> withSubscriptionSubcategories(
+    List<FinanceCategory> categories,
+    List<FinanceSubcategory> subcategories,
+    List<Subscription> subscriptions,
+  ) {
+    final category = categories
+        .where((item) =>
+            item.type == TransactionType.expense &&
+            item.name.toLowerCase() == subscriptionsCategoryName.toLowerCase())
+        .firstOrNull;
+    if (category == null || subscriptions.isEmpty) return subcategories;
+    final taken = subcategories
+        .where((item) => item.categoryId == category.id)
+        .map((item) => item.name.toLowerCase())
+        .toSet();
+    return [
+      ...subcategories,
+      for (final subscription in [
+        ...subscriptions
+      ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())))
+        if (taken.add(subscription.name.toLowerCase()))
+          FinanceSubcategory(
+            id: 'subscription:${subscription.id}',
+            categoryId: category.id,
+            name: subscription.name,
+            createdAt: subscription.createdAt,
+            isSystem: true,
+          ),
+    ];
   }
 
   /// Saldo disponível: soma só as contas do dia a dia. Contas de

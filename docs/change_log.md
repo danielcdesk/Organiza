@@ -1,5 +1,12 @@
 # Registro de mudanças
 
+## 2026-12-17 — Categoria Assinaturas nas despesas
+
+- As despesas ganharam a categoria **Assinaturas**. Cada assinatura cadastrada aparece como subcategoria dela (ex.: Assinaturas → Netflix), em ordem alfabética, incluindo as pausadas.
+- As subcategorias seguem a tela Assinaturas: criar, renomear ou excluir uma assinatura já muda as opções. Nada é lançado sozinho; a despesa continua sendo registrada à mão.
+- A caixa de marcação **Conta de investimento** substitui a escolha "Conta corrente / Investimento" no cadastro de conta.
+- Banco no schema 20: a migração cria a categoria padrão "Assinaturas". Se já existir uma categoria de despesa com esse nome, ela é usada.
+
 ## 2026-12-14 — Contas de investimento
 
 - No cadastro e na edição de conta há a escolha **Conta corrente / Investimento**. As contas que já existiam continuam como conta corrente.

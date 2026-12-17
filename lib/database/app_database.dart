@@ -12,7 +12,7 @@ class AppDatabase {
   AppDatabase._(this._database);
 
   final Database _database;
-  static const _schemaVersion = 19;
+  static const _schemaVersion = 20;
 
   /// Backups de versões anteriores continuam restauráveis enquanto só
   /// diferirem por tabelas novas, listadas em [_tableIntroducedIn].
@@ -614,6 +614,14 @@ class AppDatabase {
       }
       _database.execute('PRAGMA user_version = 19');
     }
+    if (current < 20) {
+      // Categoria de despesa "Assinaturas". As subcategorias vêm das
+      // assinaturas cadastradas (veja OrganizaStore). Idempotente.
+      if (_tableColumns('finance_categories').isNotEmpty) {
+        _seedDefaultCategories();
+      }
+      _database.execute('PRAGMA user_version = 20');
+    }
   }
 
   static Future<Directory> _applicationDataDirectory() async {
@@ -746,6 +754,8 @@ class AppDatabase {
         TransactionType.expense,
         ['Equipamentos', 'Software', 'Deslocamento']
       ),
+      // Sem subcategorias fixas: cada assinatura cadastrada vira uma.
+      ('expense_subscriptions', 'Assinaturas', TransactionType.expense, []),
       (
         'income_salary',
         'Salário',
@@ -780,11 +790,14 @@ class AppDatabase {
         [id, name, type.name, createdAt],
       );
       for (var index = 0; index < subcategories.length; index++) {
+        // Se o usuário já tinha uma categoria com o mesmo nome, a padrão
+        // não é criada; então as subcategorias dela também ficam de fora.
         _database.execute(
           '''INSERT OR IGNORE INTO finance_subcategories(
             id, category_id, name, is_system, created_at
-          ) VALUES (?, ?, ?, 1, ?)''',
-          ['${id}_$index', id, subcategories[index], createdAt],
+          ) SELECT ?, ?, ?, 1, ?
+            WHERE EXISTS (SELECT 1 FROM finance_categories WHERE id = ?)''',
+          ['${id}_$index', id, subcategories[index], createdAt, id],
         );
       }
     }
