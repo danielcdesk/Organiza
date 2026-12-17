@@ -235,6 +235,21 @@ class OrganizaStore extends ChangeNotifier {
     return safetyCopy;
   }
 
+  /// Apaga lançamentos, contas, cartões, metas, desejos, tarefas, limites e
+  /// divisões. Perfil (nome e foto), pet, tema e layout continuam iguais.
+  void resetFinancialData() {
+    _repository.resetFinancialData();
+    reload();
+  }
+
+  /// Salva uma cópia protegida por [password] e só então apaga os dados
+  /// financeiros. Devolve o arquivo da cópia para o usuário poder voltar atrás.
+  Future<File> resetFinancialDataWithSafetyCopy(String password) async {
+    final safetyCopy = await exportEncryptedBackup(password);
+    resetFinancialData();
+    return safetyCopy;
+  }
+
   void reload() {
     accounts = _repository.loadAccounts();
     transactions = _repository.loadTransactions();
@@ -252,13 +267,61 @@ class OrganizaStore extends ChangeNotifier {
     salaryAllocationBuckets = _loadSalaryAllocationBuckets();
     financialGoals = _repository.loadFinancialGoals();
     financeCategories = _repository.loadFinanceCategories();
-    financeSubcategories = _repository.loadFinanceSubcategories();
+    financeSubcategories = withSubscriptionSubcategories(
+      financeCategories,
+      _repository.loadFinanceSubcategories(),
+      subscriptions,
+    );
     goalCategories = _repository.loadGoalCategories();
     mobileQuickPages = _repository.loadMobileQuickPages();
     notifyListeners();
   }
 
-  int get balance => FinancialRules.currentBalance(accounts, transactions);
+  /// Nome da categoria de despesa cujas subcategorias são as assinaturas.
+  static const subscriptionsCategoryName = 'Assinaturas';
+
+  /// Acrescenta cada assinatura como subcategoria da categoria de despesa
+  /// "Assinaturas". Não são gravadas no banco: seguem a lista de
+  /// assinaturas, então criar, renomear ou excluir uma assinatura já
+  /// atualiza as opções. Nomes já existentes na categoria não se repetem.
+  static List<FinanceSubcategory> withSubscriptionSubcategories(
+    List<FinanceCategory> categories,
+    List<FinanceSubcategory> subcategories,
+    List<Subscription> subscriptions,
+  ) {
+    final category = categories
+        .where((item) =>
+            item.type == TransactionType.expense &&
+            item.name.toLowerCase() == subscriptionsCategoryName.toLowerCase())
+        .firstOrNull;
+    if (category == null || subscriptions.isEmpty) return subcategories;
+    final taken = subcategories
+        .where((item) => item.categoryId == category.id)
+        .map((item) => item.name.toLowerCase())
+        .toSet();
+    return [
+      ...subcategories,
+      for (final subscription in [
+        ...subscriptions
+      ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())))
+        if (taken.add(subscription.name.toLowerCase()))
+          FinanceSubcategory(
+            id: 'subscription:${subscription.id}',
+            categoryId: category.id,
+            name: subscription.name,
+            createdAt: subscription.createdAt,
+            isSystem: true,
+          ),
+    ];
+  }
+
+  /// Saldo disponível: soma só as contas do dia a dia. Contas de
+  /// investimento ficam de fora (veja [investmentAccountsBalance]).
+  int get balance => FinancialRules.spendableBalance(accounts, transactions);
+  int get investmentAccountsBalance =>
+      FinancialRules.investmentAccountsBalance(accounts, transactions);
+  List<Account> get spendingAccounts =>
+      accounts.where((account) => !account.isInvestment).toList();
   int get incomes =>
       FinancialRules.monthTotal(transactions, _now, TransactionType.income);
   int get expenses =>
@@ -574,6 +637,7 @@ class OrganizaStore extends ChangeNotifier {
     AccountInstitution institution = AccountInstitution.generic,
     String? customInstitutionName,
     String? customIconKey,
+    AccountKind kind = AccountKind.checking,
   }) {
     final cleanName = name.trim();
     if (cleanName.isEmpty) throw ArgumentError('Informe o nome da conta.');
@@ -591,6 +655,7 @@ class OrganizaStore extends ChangeNotifier {
       customInstitutionName:
           cleanInstitutionName?.isEmpty == true ? null : cleanInstitutionName,
       customIconKey: customIconKey,
+      kind: kind,
     ));
     reload();
   }
@@ -602,6 +667,7 @@ class OrganizaStore extends ChangeNotifier {
     required AccountInstitution institution,
     String? customInstitutionName,
     String? customIconKey,
+    AccountKind? kind,
   }) {
     final account = accounts.where((item) => item.id == id).firstOrNull;
     if (account == null) throw ArgumentError('Conta não encontrada.');
@@ -624,6 +690,7 @@ class OrganizaStore extends ChangeNotifier {
         customInstitutionName:
             cleanInstitutionName?.isEmpty == true ? null : cleanInstitutionName,
         customIconKey: customIconKey,
+        kind: kind ?? account.kind,
       );
       _repository.updateAccountOpeningBalance(
           id, account.openingBalanceInCents + currentBalanceInCents - actual);

@@ -794,7 +794,8 @@ class _AccountBalanceItem extends StatelessWidget {
         hideValues ? '••••••' : FinancialRules.formatBrl(balanceInCents);
     return Semantics(
       button: true,
-      label: '${account.name}, saldo $value. Abrir contas',
+      label: '${account.name}, saldo $value'
+          '${account.isInvestment ? ', conta de investimento' : ''}. Abrir contas',
       child: InkWell(
         onTap: onPressed,
         borderRadius: BorderRadius.circular(tokens.radiusSm),
@@ -822,7 +823,9 @@ class _AccountBalanceItem extends StatelessWidget {
                       ),
                       SizedBox(height: tokens.spaceXs),
                       Text(
-                        value,
+                        account.isInvestment ? '$value · investimento' : value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.labelLarge?.copyWith(
                           fontFeatures: const [
                             FontFeature.tabularFigures(),

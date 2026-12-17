@@ -12,7 +12,7 @@ class AppDatabase {
   AppDatabase._(this._database);
 
   final Database _database;
-  static const _schemaVersion = 18;
+  static const _schemaVersion = 20;
 
   /// Backups de versões anteriores continuam restauráveis enquanto só
   /// diferirem por tabelas novas, listadas em [_tableIntroducedIn].
@@ -222,6 +222,68 @@ class AppDatabase {
     } catch (_) {
       _database.execute('ROLLBACK');
       rethrow;
+    }
+  }
+
+  /// Tabelas apagadas por [resetFinancialData], das dependentes para as
+  /// principais, para respeitar as chaves estrangeiras.
+  static const _financialTables = <String>[
+    'card_invoice_payments',
+    'card_installment_payments',
+    'card_purchases',
+    'credit_cards',
+    'salary_schedules',
+    'transactions',
+    'investments',
+    'budgets',
+    'subscriptions',
+    'financial_goals',
+    'shopping_items',
+    'tasks',
+    'accounts',
+    'finance_subcategories',
+    'finance_categories',
+    'goal_categories',
+  ];
+
+  /// Preferências que guardam dados financeiros (renda e divisões da renda).
+  static const _financialPreferenceKeys = <String>[
+    'profile_income_cents',
+    'salary_allocation_buckets',
+  ];
+
+  static const _defaultGoalCategories = <String>[
+    'Reserva',
+    'Casa',
+    'Viagem',
+    'Estudos',
+    'Veículo',
+    'Outros',
+  ];
+
+  /// Apaga os dados financeiros e devolve categorias e divisões ao padrão de
+  /// uma instalação nova. Perfil (nome e foto), pet e preferências visuais
+  /// ficam intactos. Tudo acontece numa única transação.
+  void resetFinancialData() {
+    transaction(() {
+      for (final table in _financialTables) {
+        _database.execute('DELETE FROM "$table"');
+      }
+      for (final key in _financialPreferenceKeys) {
+        _database.execute('DELETE FROM app_settings WHERE key = ?', [key]);
+      }
+      _database.execute('''INSERT OR REPLACE INTO salary_allocation(
+          id, essentials_percent, goals_percent, free_percent
+        ) VALUES (1, 50, 30, 20)''');
+      _seedDefaultGoalCategories();
+      _seedDefaultCategories();
+    });
+  }
+
+  void _seedDefaultGoalCategories() {
+    for (final name in _defaultGoalCategories) {
+      _database.execute(
+          'INSERT OR IGNORE INTO goal_categories(name) VALUES (?)', [name]);
     }
   }
 
@@ -461,9 +523,8 @@ class AppDatabase {
         CREATE TABLE app_settings (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
         ALTER TABLE financial_goals ADD COLUMN category TEXT NOT NULL DEFAULT 'Reserva';
         CREATE TABLE goal_categories (name TEXT PRIMARY KEY NOT NULL);
-        INSERT INTO goal_categories(name) VALUES
-          ('Reserva'), ('Casa'), ('Viagem'), ('Estudos'), ('Veículo'), ('Outros');
       ''');
+      _seedDefaultGoalCategories();
       _seedDefaultCategories();
       _database.execute('PRAGMA user_version = 11');
     }
@@ -542,6 +603,24 @@ class AppDatabase {
         }
       }
       _database.execute('PRAGMA user_version = 18');
+    }
+    if (current < 19) {
+      // Tipo da conta: 'checking' (dia a dia) ou 'investment'. Idempotente.
+      final columns = _tableColumns('accounts');
+      if (columns.isNotEmpty && !columns.contains('account_kind')) {
+        _database.execute('''ALTER TABLE accounts ADD COLUMN account_kind TEXT
+            NOT NULL DEFAULT 'checking'
+            CHECK(account_kind IN ('checking', 'investment'))''');
+      }
+      _database.execute('PRAGMA user_version = 19');
+    }
+    if (current < 20) {
+      // Categoria de despesa "Assinaturas". As subcategorias vêm das
+      // assinaturas cadastradas (veja OrganizaStore). Idempotente.
+      if (_tableColumns('finance_categories').isNotEmpty) {
+        _seedDefaultCategories();
+      }
+      _database.execute('PRAGMA user_version = 20');
     }
   }
 
@@ -675,6 +754,8 @@ class AppDatabase {
         TransactionType.expense,
         ['Equipamentos', 'Software', 'Deslocamento']
       ),
+      // Sem subcategorias fixas: cada assinatura cadastrada vira uma.
+      ('expense_subscriptions', 'Assinaturas', TransactionType.expense, []),
       (
         'income_salary',
         'Salário',
@@ -709,11 +790,14 @@ class AppDatabase {
         [id, name, type.name, createdAt],
       );
       for (var index = 0; index < subcategories.length; index++) {
+        // Se o usuário já tinha uma categoria com o mesmo nome, a padrão
+        // não é criada; então as subcategorias dela também ficam de fora.
         _database.execute(
           '''INSERT OR IGNORE INTO finance_subcategories(
             id, category_id, name, is_system, created_at
-          ) VALUES (?, ?, ?, 1, ?)''',
-          ['${id}_$index', id, subcategories[index], createdAt],
+          ) SELECT ?, ?, ?, 1, ?
+            WHERE EXISTS (SELECT 1 FROM finance_categories WHERE id = ?)''',
+          ['${id}_$index', id, subcategories[index], createdAt, id],
         );
       }
     }
@@ -730,6 +814,9 @@ class AppDatabase {
                 AccountInstitution.values.byName(row['institution'] as String),
             customInstitutionName: row['custom_institution_name'] as String?,
             customIconKey: row['custom_icon_key'] as String?,
+            kind: row['account_kind'] == 'investment'
+                ? AccountKind.investment
+                : AccountKind.checking,
           ))
       .toList();
 
@@ -1081,8 +1168,8 @@ class AppDatabase {
   void insertAccount(Account account) => _database.execute(
         '''INSERT INTO accounts(
           id, name, opening_balance_cents, created_at, institution,
-          custom_institution_name, custom_icon_key
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)''',
+          custom_institution_name, custom_icon_key, account_kind
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)''',
         [
           account.id,
           account.name,
@@ -1091,6 +1178,7 @@ class AppDatabase {
           account.institution.name,
           account.customInstitutionName,
           account.customIconKey,
+          account.kind.name,
         ],
       );
 
@@ -1100,12 +1188,21 @@ class AppDatabase {
     required AccountInstitution institution,
     String? customInstitutionName,
     String? customIconKey,
+    AccountKind kind = AccountKind.checking,
   }) =>
       _database.execute(
         '''UPDATE accounts SET
-          name = ?, institution = ?, custom_institution_name = ?, custom_icon_key = ?
+          name = ?, institution = ?, custom_institution_name = ?,
+          custom_icon_key = ?, account_kind = ?
         WHERE id = ?''',
-        [name, institution.name, customInstitutionName, customIconKey, id],
+        [
+          name,
+          institution.name,
+          customInstitutionName,
+          customIconKey,
+          kind.name,
+          id,
+        ],
       );
 
   void updateAccountOpeningBalance(String id, int cents) => _database.execute(

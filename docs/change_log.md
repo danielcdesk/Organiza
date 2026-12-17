@@ -1,5 +1,28 @@
 # Registro de mudanças
 
+## 2026-12-17 — Categoria Assinaturas nas despesas
+
+- As despesas ganharam a categoria **Assinaturas**. Cada assinatura cadastrada aparece como subcategoria dela (ex.: Assinaturas → Netflix), em ordem alfabética, incluindo as pausadas.
+- As subcategorias seguem a tela Assinaturas: criar, renomear ou excluir uma assinatura já muda as opções. Nada é lançado sozinho; a despesa continua sendo registrada à mão.
+- A caixa de marcação **Conta de investimento** substitui a escolha "Conta corrente / Investimento" no cadastro de conta.
+- Banco no schema 20: a migração cria a categoria padrão "Assinaturas". Se já existir uma categoria de despesa com esse nome, ela é usada.
+
+## 2026-12-14 — Contas de investimento
+
+- No cadastro e na edição de conta há a escolha **Conta corrente / Investimento**. As contas que já existiam continuam como conta corrente.
+- Contas de investimento ficam **fora do saldo disponível**: não entram no saldo da Visão geral, no "disponível" descontadas as contas a pagar, nem na previsão de saldo.
+- Transferir da conta corrente para a de investimento continua sendo uma transferência: o saldo disponível cai e o investido sobe, sem virar despesa.
+- Em Contas, a tela se divide em "Contas do dia a dia" e "Contas de investimento", com o total investido e um selo "Fora do saldo disponível". Em "Suas contas", na Visão geral, essas contas aparecem com a marca "investimento".
+- Banco no schema 19: nova coluna `accounts.account_kind` (`checking` ou `investment`, padrão `checking`). Backups do schema 18 restauram as contas como conta corrente.
+
+## 2026-12-10 — Apagar dados financeiros
+
+- Nova área **"Zona de perigo"** no fim de Configurações, com o botão "Apagar dados financeiros".
+- Apaga contas, lançamentos, cartões e faturas, investimentos, assinaturas, metas, lista de desejos, tarefas, limites, salários programados, a renda do perfil e as divisões da renda. Categorias, categorias de metas e divisões voltam ao padrão de uma instalação nova.
+- Mantém nome e foto do perfil, o pet, o tema, o layout, os atalhos e as demais preferências visuais.
+- Para liberar o botão, é preciso digitar `APAGAR` e escolher uma senha. Antes de apagar, o app salva com essa senha uma cópia protegida do estado atual, que pode ser recuperada em "Restaurar backup". Se a cópia falhar, nada é apagado. A exclusão acontece numa única transação.
+- Imagens já copiadas para a pasta privada (itens e ícones) não são removidas do disco, para que a cópia de segurança continue restaurável.
+
 ## 2026-12-10 — Visão geral sem espaço vazio
 
 - No computador, o "Extrato do mês" agora começa logo abaixo do card do mascote, e "Suas contas" e o calendário seguem logo abaixo da coluna da direita. Antes, o extrato só começava depois do fim da coluna mais alta, deixando um buraco embaixo do mascote. Em telas estreitas a ordem não mudou.

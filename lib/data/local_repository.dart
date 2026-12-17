@@ -27,6 +27,7 @@ class LocalRepository {
   String? loadPreference(String key) => _database.loadPreference(key);
   void savePreference(String key, String value) =>
       _database.savePreference(key, value);
+  void resetFinancialData() => _database.resetFinancialData();
   void saveMobileQuickPages(List<int> pages) =>
       _database.saveMobileQuickPages(pages);
   void insertSalarySchedule(SalarySchedule item) =>
@@ -41,6 +42,7 @@ class LocalRepository {
     required AccountInstitution institution,
     String? customInstitutionName,
     String? customIconKey,
+    AccountKind kind = AccountKind.checking,
   }) =>
       _database.updateAccountDetails(
         id: id,
@@ -48,6 +50,7 @@ class LocalRepository {
         institution: institution,
         customInstitutionName: customInstitutionName,
         customIconKey: customIconKey,
+        kind: kind,
       );
   void updateSubscription(Subscription item) =>
       _database.updateSubscription(item);

@@ -68,7 +68,8 @@ OrganizaStore _seededStore() {
   store.saveProfile(name: 'Marina Souza', incomeInCents: 650000);
   store.addAccount('Conta principal', 485000,
       institution: AccountInstitution.nubank);
-  store.addAccount('Reserva', 1200000, institution: AccountInstitution.inter);
+  store.addAccount('Reserva', 1200000,
+      institution: AccountInstitution.inter, kind: AccountKind.investment);
   final main = store.accounts.first.id;
   final reserve = store.accounts.last.id;
   void tx(TransactionType type, int cents, String desc, String cat, int day,

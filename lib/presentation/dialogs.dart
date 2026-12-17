@@ -17,6 +17,7 @@ class AccountInput {
     required this.institution,
     this.customInstitutionName,
     this.customIconKey,
+    this.kind = AccountKind.checking,
   });
 
   final String name;
@@ -24,6 +25,7 @@ class AccountInput {
   final AccountInstitution institution;
   final String? customInstitutionName;
   final String? customIconKey;
+  final AccountKind kind;
 }
 
 class TransactionEditDialog extends StatefulWidget {
@@ -382,6 +384,7 @@ class _AccountDialogState extends State<AccountDialog> {
   late final TextEditingController _customName;
   late AccountInstitution _institution;
   late String? _customIconKey;
+  late AccountKind _kind;
   String? _error;
 
   static const _customIcons = <String, (String, IconData)>{
@@ -407,6 +410,7 @@ class _AccountDialogState extends State<AccountDialog> {
     _customName =
         TextEditingController(text: account?.customInstitutionName ?? '');
     _customIconKey = account?.customIconKey ?? 'wallet';
+    _kind = account?.kind ?? AccountKind.checking;
   }
 
   @override
@@ -426,6 +430,22 @@ class _AccountDialogState extends State<AccountDialog> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                CheckboxListTile(
+                  key: const ValueKey('account-kind-investment'),
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: _kind == AccountKind.investment,
+                  onChanged: (checked) => setState(() => _kind =
+                      checked == true
+                          ? AccountKind.investment
+                          : AccountKind.checking),
+                  title: const Text('Conta de investimento'),
+                  subtitle: const Text(
+                    'Fica fora do saldo disponível para gastar. Use '
+                    'transferências para guardar ou resgatar dinheiro.',
+                  ),
+                ),
+                const SizedBox(height: 12),
                 DropdownButtonFormField<AccountInstitution>(
                   initialValue: _institution,
                   decoration: const InputDecoration(labelText: 'Instituição'),
@@ -527,6 +547,7 @@ class _AccountDialogState extends State<AccountDialog> {
         institution: _institution,
         customInstitutionName: _customName.text.trim(),
         customIconKey: _customIconKey,
+        kind: _kind,
       ),
     );
   }

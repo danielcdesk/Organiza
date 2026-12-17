@@ -66,6 +66,22 @@ class FinancialRules {
         (total, account) => total + accountBalance(account, transactions),
       );
 
+  /// Saldo que pode ser gasto: só contas do dia a dia.
+  static int spendableBalance(
+    Iterable<Account> accounts,
+    Iterable<TransactionRecord> transactions,
+  ) =>
+      currentBalance(
+          accounts.where((account) => !account.isInvestment), transactions);
+
+  /// Saldo guardado em contas de investimento.
+  static int investmentAccountsBalance(
+    Iterable<Account> accounts,
+    Iterable<TransactionRecord> transactions,
+  ) =>
+      currentBalance(
+          accounts.where((account) => account.isInvestment), transactions);
+
   static int monthTotal(
     Iterable<TransactionRecord> items,
     DateTime month,

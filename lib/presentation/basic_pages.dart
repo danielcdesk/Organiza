@@ -1275,8 +1275,9 @@ class _FinanceFilterBar extends StatelessWidget {
           OutlinedButton.icon(
             onPressed: onSort,
             icon: const Icon(Icons.sort_rounded),
-            label: Text(
-                largestFirst ? 'Maior valor primeiro' : 'Mais recentes primeiro'),
+            label: Text(largestFirst
+                ? 'Maior valor primeiro'
+                : 'Mais recentes primeiro'),
           ),
           if (!searchOpen)
             IconButton.outlined(
@@ -1423,139 +1424,187 @@ class AccountsPage extends StatelessWidget {
           description: 'Saldos locais consolidados por conta.',
           actions: [_primaryAction('Nova conta', onAdd)],
         ),
-        content: Panel(
-          title: 'Contas cadastradas',
-          subtitle:
-              '${store.accounts.length} conta${store.accounts.length == 1 ? '' : 's'}',
-          child: store.accounts.isEmpty
-              ? EmptyState(
+        content: store.accounts.isEmpty
+            ? Panel(
+                title: 'Contas cadastradas',
+                subtitle: '0 contas',
+                child: EmptyState(
                   icon: Icons.account_balance_wallet_outlined,
                   title: 'Nenhuma conta',
                   description:
                       'Crie uma conta para registrar seu saldo inicial.',
                   actionLabel: 'Nova conta',
                   onAction: onAdd,
-                )
-              : LayoutBuilder(builder: (context, constraints) {
-                  final columns = constraints.maxWidth > 950
-                      ? 3
-                      : constraints.maxWidth > 620
-                          ? 2
-                          : 1;
-                  return Wrap(
-                      spacing: 16,
-                      runSpacing: 16,
-                      children: store.accounts.map((account) {
-                        final transactions = store.transactions
-                            .where((t) =>
-                                t.accountId == account.id ||
-                                t.destinationAccountId == account.id)
-                            .toList();
-                        final pending =
-                            transactions.where((t) => !t.isSettled).length;
-                        return SizedBox(
-                            width: (constraints.maxWidth - 16 * (columns - 1)) /
-                                columns,
-                            child: Container(
-                                padding: const EdgeInsets.all(20),
-                                decoration: BoxDecoration(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .surfaceContainerLow,
-                                    borderRadius: BorderRadius.circular(18),
-                                    border: Border.all(
-                                        color: Theme.of(context).dividerColor)),
-                                child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(children: [
-                                        InstitutionMark(
-                                            institution: account.institution,
-                                            customIconKey:
-                                                account.customIconKey,
-                                            size: 44),
-                                        const Spacer(),
-                                        PopupMenuButton<String>(
-                                            tooltip: 'Ações da conta',
-                                            onSelected: (action) {
-                                              if (action == 'edit') {
-                                                onEdit(account.id);
-                                              } else if (action == 'balance') {
-                                                onEditBalance(account.id);
-                                              } else {
-                                                onDelete(account.id);
-                                              }
-                                            },
-                                            itemBuilder: (_) => const [
-                                                  PopupMenuItem(
-                                                      value: 'edit',
-                                                      child:
-                                                          Text('Editar conta')),
-                                                  PopupMenuItem(
-                                                      value: 'balance',
-                                                      child:
-                                                          Text('Editar saldo')),
-                                                  PopupMenuItem(
-                                                      value: 'delete',
-                                                      child: Text(
-                                                          'Excluir conta')),
-                                                ]),
-                                      ]),
-                                      const SizedBox(height: 20),
-                                      Text(account.name,
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleMedium),
-                                      Text(
-                                          institutionName(account.institution,
-                                              account.customInstitutionName),
-                                          style: TextStyle(
-                                              fontSize: 12,
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .onSurfaceVariant)),
-                                      const SizedBox(height: 18),
-                                      Text(
-                                          hideValues
-                                              ? '••••••'
-                                              : FinancialRules.formatBrl(
-                                                  FinancialRules.accountBalance(
-                                                      account,
-                                                      store.transactions)),
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .headlineSmall
-                                              ?.copyWith(
-                                                  fontWeight: FontWeight.w700)),
-                                      const SizedBox(height: 14),
-                                      _AccountMonthFlow(
-                                        flow: FinancialRules.accountMonthFlow(
-                                          account.id,
-                                          store.transactions,
-                                          clock.now(),
-                                        ),
-                                        hideValues: hideValues,
-                                      ),
-                                      const SizedBox(height: 12),
-                                      Text(
-                                          '${transactions.length} lançamento${transactions.length == 1 ? '' : 's'} · $pending pendente${pending == 1 ? '' : 's'}',
-                                          style: TextStyle(
-                                              fontSize: 12,
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .onSurfaceVariant)),
+                ),
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _accountsPanel(
+                    context,
+                    title: 'Contas do dia a dia',
+                    subtitle: _accountsSubtitle(store.spendingAccounts.length,
+                        'entram no saldo disponível'),
+                    accounts: store.spendingAccounts,
+                  ),
+                  if (store.accounts.any((item) => item.isInvestment)) ...[
+                    const SizedBox(height: 16),
+                    _accountsPanel(
+                      context,
+                      title: 'Contas de investimento',
+                      subtitle: _accountsSubtitle(
+                          store.accounts
+                              .where((item) => item.isInvestment)
+                              .length,
+                          'total ${hideValues ? '••••••' : FinancialRules.formatBrl(store.investmentAccountsBalance)}'),
+                      accounts: store.accounts
+                          .where((item) => item.isInvestment)
+                          .toList(),
+                    ),
+                  ],
+                ],
+              ),
+      );
+
+  static String _accountsSubtitle(int count, String detail) =>
+      '$count conta${count == 1 ? '' : 's'} · $detail';
+
+  Widget _accountsPanel(
+    BuildContext context, {
+    required String title,
+    required String subtitle,
+    required List<Account> accounts,
+  }) =>
+      Panel(
+        title: title,
+        subtitle: subtitle,
+        child: accounts.isEmpty
+            ? Text(
+                'Nenhuma conta aqui ainda.',
+                style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant),
+              )
+            : LayoutBuilder(builder: (context, constraints) {
+                final columns = constraints.maxWidth > 950
+                    ? 3
+                    : constraints.maxWidth > 620
+                        ? 2
+                        : 1;
+                return Wrap(
+                    spacing: 16,
+                    runSpacing: 16,
+                    children: accounts.map((account) {
+                      final transactions = store.transactions
+                          .where((t) =>
+                              t.accountId == account.id ||
+                              t.destinationAccountId == account.id)
+                          .toList();
+                      final pending =
+                          transactions.where((t) => !t.isSettled).length;
+                      return SizedBox(
+                          width: (constraints.maxWidth - 16 * (columns - 1)) /
+                              columns,
+                          child: Container(
+                              padding: const EdgeInsets.all(20),
+                              decoration: BoxDecoration(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .surfaceContainerLow,
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                      color: Theme.of(context).dividerColor)),
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(children: [
+                                      InstitutionMark(
+                                          institution: account.institution,
+                                          customIconKey: account.customIconKey,
+                                          size: 44),
+                                      const Spacer(),
+                                      PopupMenuButton<String>(
+                                          tooltip: 'Ações da conta',
+                                          onSelected: (action) {
+                                            if (action == 'edit') {
+                                              onEdit(account.id);
+                                            } else if (action == 'balance') {
+                                              onEditBalance(account.id);
+                                            } else {
+                                              onDelete(account.id);
+                                            }
+                                          },
+                                          itemBuilder: (_) => const [
+                                                PopupMenuItem(
+                                                    value: 'edit',
+                                                    child:
+                                                        Text('Editar conta')),
+                                                PopupMenuItem(
+                                                    value: 'balance',
+                                                    child:
+                                                        Text('Editar saldo')),
+                                                PopupMenuItem(
+                                                    value: 'delete',
+                                                    child:
+                                                        Text('Excluir conta')),
+                                              ]),
+                                    ]),
+                                    const SizedBox(height: 20),
+                                    Text(account.name,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleMedium),
+                                    Text(
+                                        institutionName(account.institution,
+                                            account.customInstitutionName),
+                                        style: TextStyle(
+                                            fontSize: 12,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .onSurfaceVariant)),
+                                    if (account.isInvestment) ...[
                                       const SizedBox(height: 8),
-                                      TextButton.icon(
-                                          onPressed: () =>
-                                              onEditBalance(account.id),
-                                          icon: const Icon(Icons.tune_rounded,
-                                              size: 17),
-                                          label: const Text('Ajustar saldo')),
-                                    ])));
-                      }).toList());
-                }),
-        ),
+                                      _InvestmentAccountBadge(),
+                                    ],
+                                    const SizedBox(height: 18),
+                                    Text(
+                                        hideValues
+                                            ? '••••••'
+                                            : FinancialRules.formatBrl(
+                                                FinancialRules.accountBalance(
+                                                    account,
+                                                    store.transactions)),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .headlineSmall
+                                            ?.copyWith(
+                                                fontWeight: FontWeight.w700)),
+                                    const SizedBox(height: 14),
+                                    _AccountMonthFlow(
+                                      flow: FinancialRules.accountMonthFlow(
+                                        account.id,
+                                        store.transactions,
+                                        clock.now(),
+                                      ),
+                                      hideValues: hideValues,
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                        '${transactions.length} lançamento${transactions.length == 1 ? '' : 's'} · $pending pendente${pending == 1 ? '' : 's'}',
+                                        style: TextStyle(
+                                            fontSize: 12,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .onSurfaceVariant)),
+                                    const SizedBox(height: 8),
+                                    TextButton.icon(
+                                        onPressed: () =>
+                                            onEditBalance(account.id),
+                                        icon: const Icon(Icons.tune_rounded,
+                                            size: 17),
+                                        label: const Text('Ajustar saldo')),
+                                  ])));
+                    }).toList());
+              }),
       );
 }
 
@@ -2236,8 +2285,8 @@ class _PlanHero extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final over = available < 0;
-    final muted = theme.textTheme.bodyMedium
-        ?.copyWith(color: scheme.onSurfaceVariant);
+    final muted =
+        theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2292,7 +2341,8 @@ class _PlanHero extends StatelessWidget {
                       ? scheme.error
                       : tokens.warning,
             ),
-            HeroPill(label: 'Gasto', value: money(spent), color: scheme.primary),
+            HeroPill(
+                label: 'Gasto', value: money(spent), color: scheme.primary),
             if (overCount > 0)
               HeroPill(
                 label: 'Acima do limite',
@@ -3231,7 +3281,11 @@ class SettingsPage extends StatelessWidget {
       this.sidebarTransparent = false,
       this.onSidebarTransparentChanged,
       this.classicLayout = false,
-      this.onClassicLayoutChanged});
+      this.onClassicLayoutChanged,
+      this.onResetFinancialData});
+
+  /// Abre o fluxo de apagar os dados financeiros (com cópia de segurança).
+  final Future<void> Function()? onResetFinancialData;
 
   final bool sidebarTransparent;
   final ValueChanged<bool>? onSidebarTransparentChanged;
@@ -3477,9 +3531,59 @@ class SettingsPage extends StatelessWidget {
                 ],
               ),
             ),
+            if (onResetFinancialData != null) ...[
+              const SizedBox(height: 14),
+              Panel(
+                title: 'Zona de perigo',
+                subtitle: 'Apaga contas, lançamentos, cartões, metas, desejos, '
+                    'tarefas e divisões. Perfil, pet, tema e layout ficam. '
+                    'Uma cópia protegida é salva antes.',
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('reset-financial-data'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Theme.of(context).colorScheme.error,
+                      side: BorderSide(
+                          color: Theme.of(context).colorScheme.error),
+                    ),
+                    onPressed: () => onResetFinancialData!(),
+                    icon: const Icon(Icons.delete_forever_outlined),
+                    label: const Text('Apagar dados financeiros'),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       );
+}
+
+/// Selo das contas de investimento, que ficam fora do saldo disponível.
+class _InvestmentAccountBadge extends StatelessWidget {
+  const _InvestmentAccountBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: scheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(Icons.trending_up_rounded,
+            size: 14, color: scheme.onSecondaryContainer),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text('Fora do saldo disponível',
+              style: TextStyle(
+                  fontSize: 11.5, color: scheme.onSecondaryContainer)),
+        ),
+      ]),
+    );
+  }
 }
 
 class ComingSoonPage extends StatelessWidget {
