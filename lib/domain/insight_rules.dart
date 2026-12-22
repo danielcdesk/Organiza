@@ -3,7 +3,6 @@ import 'credit_card_rules.dart';
 import 'financial_rules.dart';
 import 'goal_rules.dart';
 import 'models.dart';
-import 'spending_benchmark.dart';
 
 enum InsightSeverity { attention, warning, tip }
 
@@ -49,6 +48,9 @@ class InsightRules {
   static const unusualMinInCents = 10000;
   static const unusualMedianFactor = 3;
   static const unusualMinHistoryItems = 3;
+
+  /// Repetições abaixo disso (cafés, passagens) são comuns e não viram achado.
+  static const duplicateMinInCents = 5000;
 
   static const historyMonths = 6;
 
@@ -181,6 +183,7 @@ class InsightRules {
     for (final item in expenses) {
       if (_monthKey(item.occurredOn) != current) continue;
       if (item.scheduleType != TransactionScheduleType.single) continue;
+      if (item.amountInCents < duplicateMinInCents) continue;
       final date = item.occurredOn;
       final key = '${_normalize(item.description)}|${item.amountInCents}|'
           '${date.year}-${date.month}-${date.day}';
@@ -191,7 +194,7 @@ class InsightRules {
       final date = first.occurredOn;
       yield Insight(
         kind: InsightKind.duplicateCharge,
-        severity: InsightSeverity.attention,
+        severity: InsightSeverity.warning,
         title: 'Possível cobrança duplicada',
         detail: '${first.description.trim()} · ${group.length}× em '
             '${_two(date.day)}/${_two(date.month)}',
@@ -266,7 +269,7 @@ class InsightRules {
           kind: InsightKind.goalOverdue,
           severity: InsightSeverity.attention,
           title: 'Prazo da meta ${goal.name} passou',
-          detail: 'Ainda faltam esse valor; ajuste o prazo em Metas',
+          detail: 'Ainda falta esse valor; ajuste o prazo em Metas',
           amountInCents: remaining,
         );
         continue;
@@ -285,18 +288,36 @@ class InsightRules {
     List<TransactionRecord> transactions,
     DateTime day,
   ) sync* {
-    final benchmark = SpendingBenchmark.of(transactions, day);
-    final change = benchmark.changeVsPrevious;
-    if (change == null) return;
+    // Compara o mês até hoje com o mês passado até o mesmo dia, para não
+    // confrontar um mês pela metade com um mês inteiro.
+    final current = _monthKey(day);
+    final previousLastDay = DateTime(day.year, day.month, 0).day;
+    final cutoff = day.day < previousLastDay ? day.day : previousLastDay;
+    var monthTotal = 0;
+    var previousTotal = 0;
+    var hasPrevious = false;
+    for (final item in transactions) {
+      if (item.type != TransactionType.expense || !item.isSettled) continue;
+      final key = _monthKey(item.occurredOn);
+      if (key == current && item.occurredOn.day <= day.day) {
+        monthTotal += item.amountInCents;
+      } else if (key == current - 1) {
+        hasPrevious = true;
+        if (item.occurredOn.day <= cutoff) previousTotal += item.amountInCents;
+      }
+    }
+    if (!hasPrevious || previousTotal == 0) return;
+    final change = (monthTotal - previousTotal) / previousTotal;
     final percent = (change.abs() * 100).round();
+    final reference = 'até o dia ${day.day} do mês passado';
     yield Insight(
       kind: InsightKind.monthSummary,
       severity: InsightSeverity.tip,
       title: 'Gastos do mês até agora',
       detail: percent == 0
-          ? 'Igual ao mês passado'
-          : '$percent% ${change > 0 ? 'a mais' : 'a menos'} que no mês passado',
-      amountInCents: benchmark.monthTotal,
+          ? 'Igual ao gasto $reference'
+          : '$percent% ${change > 0 ? 'a mais' : 'a menos'} que $reference',
+      amountInCents: monthTotal,
     );
   }
 

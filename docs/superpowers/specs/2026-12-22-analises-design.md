@@ -31,11 +31,11 @@ Cada achado: tipo, gravidade (`atenção` / `aviso` / `dica`), título, detalhe 
 | Avisos já existentes | reusa `AlertRules.build` (atraso, fatura, assinatura, orçamento estourado) | atenção (atraso, orçamento) / aviso |
 | Categoria acima do normal | despesas confirmadas do mês na categoria > média mensal dos meses anteriores com dados (até 6, mínimo 2) em ≥ 30% **e** diferença ≥ R$ 50 | aviso |
 | Gasto fora do padrão | despesa confirmada do mês ≥ R$ 100 e ≥ 3× a mediana das despesas da mesma categoria nos 6 meses anteriores (mínimo 3 lançamentos de histórico); ignora parcelas e recorrentes | aviso |
-| Possível cobrança duplicada | duas ou mais despesas avulsas no mês com mesma descrição (sem diferenciar maiúsculas/espaços), mesmo valor e mesma data | atenção |
+| Possível cobrança duplicada | duas ou mais despesas avulsas ≥ R$ 50 no mês com mesma descrição (sem diferenciar maiúsculas/espaços), mesmo valor e mesma data | aviso |
 | Custo anual das assinaturas | soma das assinaturas ativas × 12, com quantidade | dica (só se houver ≥ 1) |
 | Parcelamentos terminando | compras de cartão cuja última parcela cai no mês; mostra quanto libera por mês (valor ÷ parcelas, somado) | dica |
 | Meta com prazo | meta não cumprida com prazo: "guarde R$ X/mês até {mês}" via `GoalRules.monthlyContribution`; prazo vencido vira atenção | dica / atenção |
-| Resumo do mês | gasto do mês vs mês anterior via `SpendingBenchmark` (só se houver mês anterior) | dica |
+| Resumo do mês | gasto do mês até hoje vs mês anterior até o mesmo dia (só se houver gasto no mês anterior até esse dia) | dica |
 
 Ordem: atenção → aviso → dica; dentro do grupo, maior valor primeiro.
 

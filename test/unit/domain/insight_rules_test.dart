@@ -193,14 +193,22 @@ void main() {
   group('cobrança duplicada', () {
     test('mesma descrição, valor e dia', () {
       final all = build(transactions: [
-        expense('a', 3990, DateTime(2026, 12, 12), description: 'Mercado X'),
-        expense('b', 3990, DateTime(2026, 12, 12),
+        expense('a', 6990, DateTime(2026, 12, 12), description: 'Mercado X'),
+        expense('b', 6990, DateTime(2026, 12, 12),
             description: ' mercado  x '),
       ]);
       final item = ofKind(all, InsightKind.duplicateCharge).single;
-      expect(item.severity, InsightSeverity.attention);
-      expect(item.amountInCents, 3990);
+      expect(item.severity, InsightSeverity.warning);
+      expect(item.amountInCents, 6990);
       expect(item.detail, contains('Mercado X'));
+    });
+
+    test('valores pequenos repetidos não são apontados', () {
+      final all = build(transactions: [
+        expense('a', 1500, DateTime(2026, 12, 12), description: 'Café'),
+        expense('b', 1500, DateTime(2026, 12, 12), description: 'Café'),
+      ]);
+      expect(ofKind(all, InsightKind.duplicateCharge), isEmpty);
     });
 
     test('dias diferentes não são duplicadas', () {
@@ -300,6 +308,7 @@ void main() {
       final item = ofKind(all, InsightKind.goalOverdue).single;
       expect(item.severity, InsightSeverity.attention);
       expect(item.amountInCents, 100000);
+      expect(item.detail, startsWith('Ainda falta '));
     });
 
     test('meta cumprida não gera achado', () {
@@ -320,6 +329,18 @@ void main() {
       expect(item.severity, InsightSeverity.tip);
       expect(item.amountInCents, 120000);
       expect(item.detail, contains('20%'));
+    });
+
+    test('compara só até o mesmo dia do mês passado', () {
+      final all = build(on: DateTime(2026, 12, 5), transactions: [
+        expense('n1', 10000, DateTime(2026, 11, 3)),
+        expense('n2', 90000, DateTime(2026, 11, 20)),
+        expense('d', 12000, DateTime(2026, 12, 2)),
+      ]);
+      final item = ofKind(all, InsightKind.monthSummary).single;
+      expect(item.amountInCents, 12000);
+      expect(item.detail, contains('20% a mais'));
+      expect(item.detail, contains('dia 5'));
     });
 
     test('sem mês passado não aparece', () {
